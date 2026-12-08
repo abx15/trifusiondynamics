@@ -2,5 +2,5 @@
 
 import { LoginForm } from "../LoginForm";
 
-export { LoginForm, DEMO_PRESETS } from "../LoginForm";
+export { LoginForm } from "../LoginForm";
 export default LoginForm;

@@ -5,14 +5,6 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import {
-  Crown,
-  ShieldCheck,
-  Briefcase,
-  Headphones,
-  Users,
-  UserCheck,
-  Laptop,
-  Building2,
   Eye,
   EyeOff,
   Lock,
@@ -20,120 +12,12 @@ import {
   ShieldAlert,
   Loader2,
   CheckCircle2,
-  Sparkles,
   Building,
   ChevronDown,
 } from "lucide-react";
 import { useAuthStore, getPrimaryRole, getRoleHomeRoute } from "@/lib/auth-store";
 import { apiClient } from "@/lib/api-client";
 import { toast } from "@/lib/toast";
-
-export const DEMO_PRESETS = [
-  {
-    key: "super_admin",
-    label: "Super Admin",
-    dept: "Executive",
-    email: "trifusiondynamics@gmail.com",
-    password: "trifusiondynamicsA3web",
-    target: "/super-admin",
-    icon: Crown,
-    color: "text-amber-400",
-    border: "border-amber-500/30",
-    bg: "bg-amber-500/10 hover:bg-amber-500/20",
-    activeBg: "bg-amber-500/25 border-amber-400 ring-1 ring-amber-400/50",
-  },
-  {
-    key: "admin",
-    label: "Admin",
-    dept: "Operations",
-    email: "admin@trifusiondynamics.com",
-    password: "trifusiondynamicsA3web",
-    target: "/dashboard",
-    icon: ShieldCheck,
-    color: "text-purple-400",
-    border: "border-purple-500/30",
-    bg: "bg-purple-500/10 hover:bg-purple-500/20",
-    activeBg: "bg-purple-500/25 border-purple-400 ring-1 ring-purple-400/50",
-  },
-  {
-    key: "sales_agent",
-    label: "Sales",
-    dept: "Partnerships",
-    email: "sales.trifusion@gmail.com",
-    password: "trifusiondynamicsA3web",
-    target: "/crm",
-    icon: Briefcase,
-    color: "text-blue-400",
-    border: "border-blue-500/30",
-    bg: "bg-blue-500/10 hover:bg-blue-500/20",
-    activeBg: "bg-blue-500/25 border-blue-400 ring-1 ring-blue-400/50",
-  },
-  {
-    key: "support_agent",
-    label: "Support",
-    dept: "Helpdesk",
-    email: "support.trifusion@gmail.com",
-    password: "trifusiondynamicsA3web",
-    target: "/tickets",
-    icon: Headphones,
-    color: "text-cyan-400",
-    border: "border-cyan-500/30",
-    bg: "bg-cyan-500/10 hover:bg-cyan-500/20",
-    activeBg: "bg-cyan-500/25 border-cyan-400 ring-1 ring-cyan-400/50",
-  },
-  {
-    key: "hr_agent",
-    label: "HR & People",
-    dept: "Human Resources",
-    email: "hr.trifusion@gmail.com",
-    password: "trifusiondynamicsA3web",
-    target: "/hr",
-    icon: Users,
-    color: "text-pink-400",
-    border: "border-pink-500/30",
-    bg: "bg-pink-500/10 hover:bg-pink-500/20",
-    activeBg: "bg-pink-500/25 border-pink-400 ring-1 ring-pink-400/50",
-  },
-  {
-    key: "agent",
-    label: "Agent",
-    dept: "Support Hub",
-    email: "agent@trifusiondynamics.com",
-    password: "trifusiondynamicsA3web",
-    target: "/agent/dashboard",
-    icon: UserCheck,
-    color: "text-emerald-400",
-    border: "border-emerald-500/30",
-    bg: "bg-emerald-500/10 hover:bg-emerald-500/20",
-    activeBg: "bg-emerald-500/25 border-emerald-400 ring-1 ring-emerald-400/50",
-  },
-  {
-    key: "employee",
-    label: "Employee",
-    dept: "Staff Ops",
-    email: "bob.dev@trifusiondynamics.com",
-    password: "trifusiondynamicsA3web",
-    target: "/attendance",
-    icon: Laptop,
-    color: "text-indigo-400",
-    border: "border-indigo-500/30",
-    bg: "bg-indigo-500/10 hover:bg-indigo-500/20",
-    activeBg: "bg-indigo-500/25 border-indigo-400 ring-1 ring-indigo-400/50",
-  },
-  {
-    key: "client",
-    label: "Client",
-    dept: "Tenant Portal",
-    email: "client@apexretail.com",
-    password: "trifusiondynamicsA3web",
-    target: "/client/dashboard",
-    icon: Building2,
-    color: "text-orange-400",
-    border: "border-orange-500/30",
-    bg: "bg-orange-500/10 hover:bg-orange-500/20",
-    activeBg: "bg-orange-500/25 border-orange-400 ring-1 ring-orange-400/50",
-  },
-];
 
 export function LoginForm() {
   const router = useRouter();
@@ -143,7 +27,6 @@ export function LoginForm() {
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [selectedPreset, setSelectedPreset] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -212,15 +95,6 @@ export function LoginForm() {
       console.error("Auth check error:", err);
     }
   }, []); // Empty deps: run only once on mount — prevents infinite re-render loop
-
-  const handleSelectPreset = (preset: typeof DEMO_PRESETS[0]) => {
-    setSelectedPreset(preset.key);
-    setIdentifier(preset.email);
-    setPassword(preset.password);
-    setError(null);
-    setSuccess(null);
-    toast.success(`Credentials filled for ${preset.label} (${preset.dept}) - Click Sign In to login`);
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -305,44 +179,8 @@ export function LoginForm() {
           Enterprise Universal Access Portal
         </p>
         <p className="text-xs text-slate-400 mt-2">
-          Select a role preset below for 1-click login or enter your account credentials
+          Enter your account credentials to sign in
         </p>
-      </div>
-
-      {/* 8-Role Quick-Fill Preset Buttons */}
-      <div className="mb-6 relative z-10">
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5 text-purple-400" /> Demo Role Presets (1-Click Login)
-          </span>
-          <span className="text-[10px] text-slate-500">Click to sign in instantly</span>
-        </div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          {DEMO_PRESETS.map((preset) => {
-            const Icon = preset.icon;
-            const isSelected = selectedPreset === preset.key;
-            return (
-              <button
-                key={preset.key}
-                type="button"
-                onClick={() => handleSelectPreset(preset)}
-                className={`flex flex-col items-start p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                  preset.border
-                } ${isSelected ? preset.activeBg : preset.bg}`}
-              >
-                <div className="flex items-center gap-1.5 w-full">
-                  <Icon className={`w-3.5 h-3.5 ${preset.color} shrink-0`} />
-                  <span className={`text-xs font-bold ${preset.color} truncate`}>
-                    {preset.label}
-                  </span>
-                </div>
-                <span className="text-[10px] text-slate-400 truncate mt-0.5 font-medium">
-                  {preset.dept}
-                </span>
-              </button>
-            );
-          })}
-        </div>
       </div>
 
       {/* Alerts */}
@@ -419,7 +257,7 @@ export function LoginForm() {
               Password
             </label>
             <span
-              onClick={() => toast.info("Use preset buttons above or reset with your system admin.")}
+              onClick={() => toast.info("Please reset your password with your system administrator.")}
               className="text-xs text-purple-400 hover:text-purple-300 cursor-pointer transition-colors"
             >
               Forgot password?
