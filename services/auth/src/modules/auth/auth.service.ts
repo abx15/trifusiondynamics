@@ -663,15 +663,27 @@ export class AuthService {
    */
   async provisionClerkUser(data: {
     id: string;
-    email_addresses?: Array<{ email_address?: string }>;
+    primary_email_address_id?: string | null;
+    email_addresses?: Array<{
+      id?: string;
+      email_address?: string;
+      verification?: { status?: string | null } | null;
+    }>;
     first_name?: string | null;
     last_name?: string | null;
     external_id?: string | null;
   }): Promise<{ action: string; userId?: string }> {
     const clerkUserId = data.id;
-    const email = data.email_addresses?.[0]?.email_address?.toLowerCase().trim();
+    const primaryEmail = data.email_addresses?.find(
+      (item) => item.id === data.primary_email_address_id,
+    ) ?? data.email_addresses?.[0];
+    const email = primaryEmail?.email_address?.toLowerCase().trim();
+
     if (!clerkUserId || !email) {
       return { action: 'skipped:missing-fields' };
+    }
+    if (primaryEmail?.verification?.status !== 'verified') {
+      return { action: 'skipped:primary-email-not-verified' };
     }
 
     const name = [data.first_name, data.last_name]
@@ -679,13 +691,14 @@ export class AuthService {
       .join(' ')
       .trim();
 
-    // 1. Already linked?
     const byClerkId = await this.prisma.user.findUnique({
       where: { clerkUserId },
     });
-    if (byClerkId) return { action: 'already-linked', userId: byClerkId.id };
+    if (byClerkId) {
+      return { action: 'already-linked', userId: byClerkId.id };
+    }
 
-    // 2. Migrated user — external_id is the DB user id.
+    // Only a verified primary email may link a Clerk identity to a local account.
     if (data.external_id) {
       const byExternalId = await this.prisma.user.findUnique({
         where: { id: data.external_id },
@@ -699,17 +712,15 @@ export class AuthService {
       }
     }
 
-    // 3. Existing account with the same email — link it.
     const byEmail = await this.prisma.user.findUnique({ where: { email } });
     if (byEmail) {
       await this.prisma.user.update({
         where: { id: byEmail.id },
         data: { clerkUserId },
       });
-      return { action: 'linked-by-email', userId: byEmail.id };
+      return { action: 'linked-by-verified-email', userId: byEmail.id };
     }
 
-    // 4. New sign-up — create a pending client account (mirrors register()).
     const configuredOrganizationId =
       process.env.DEFAULT_ORGANIZATION_ID?.trim();
     const organization = configuredOrganizationId
@@ -737,8 +748,6 @@ export class AuthService {
       );
     }
 
-    // Password auth is handled by Clerk — store an unusable random hash so the
-    // legacy bcrypt path can never authenticate this account.
     const unusablePassword = await bcrypt.hash(
       `clerk-managed-${clerkUserId}-${Date.now()}`,
       12,
@@ -762,7 +771,7 @@ export class AuthService {
           organizationId: organization.id,
           linkedClientId: client.id,
           clerkUserId,
-          isActive: false, // Admin activates after registration review.
+          isActive: false,
           mustChangePassword: false,
           roles: { create: { roleId: clientRole.id } },
         },
@@ -772,5 +781,28 @@ export class AuthService {
     });
 
     return { action: 'created-pending-client', userId: result.user.id };
+  }
+
+  async deactivateClerkUser(
+    clerkUserId: string,
+  ): Promise<{ action: string; userId?: string }> {
+    const user = await this.prisma.user.findUnique({
+      where: { clerkUserId },
+      select: { id: true },
+    });
+    if (!user) return { action: 'not-found' };
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: user.id },
+        data: { isActive: false },
+      });
+      await tx.refreshToken.updateMany({
+        where: { userId: user.id, revoked: false },
+        data: { revoked: true },
+      });
+    });
+
+    return { action: 'deactivated', userId: user.id };
   }
 }

@@ -71,7 +71,6 @@ async function main() {
 
   // 2. Create Roles
   const rolesToCreate = [
-    { name: 'superadmin', description: 'Super Administrator with ultimate authority' },
     { name: 'super_admin', description: 'Super Administrator with ultimate authority' },
     { name: 'admin', description: 'Administrator with full access' },
     { name: 'support_agent', description: 'Support Team Agent' },
@@ -136,11 +135,11 @@ async function main() {
     console.log(`Permission upserted: ${permission.action}`);
   }
 
-  // 4. Assign All Permissions to superadmin and super_admin Roles (Platform Level)
+  // 4. Assign All Permissions to the canonical super_admin Role (Platform Level)
   for (const action of permissionsToCreate) {
     // Contact form submissions are intentionally excluded from Super Admin.
     if (action.startsWith('contact-submissions:')) continue;
-    for (const roleName of ['superadmin', 'super_admin']) {
+    for (const roleName of ['super_admin']) {
       await safeRun(`Assign ${action} to ${roleName}`, () =>
         prisma.rolePermission.upsert({
           where: {
@@ -273,9 +272,9 @@ async function main() {
   );
   await safeRun('Assign superadmin role to Trifusion Admin', () =>
     prisma.userRole.upsert({
-      where: { userId_roleId: { userId: tfxAdminUser.id, roleId: dbRoles.superadmin.id } },
+      where: { userId_roleId: { userId: tfxAdminUser.id, roleId: dbRoles.super_admin.id } },
       update: {},
-      create: { userId: tfxAdminUser.id, roleId: dbRoles.superadmin.id },
+      create: { userId: tfxAdminUser.id, roleId: dbRoles.super_admin.id },
     })
   );
   console.log(`[SEED] Superadmin Account: trifusiondynamics@gmail.com | Password: [REDACTED - set via env]`);

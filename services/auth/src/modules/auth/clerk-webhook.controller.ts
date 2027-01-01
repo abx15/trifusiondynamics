@@ -17,8 +17,8 @@ import { AuthService } from './auth.service';
  *
  * Route: POST /api/webhooks/clerk
  *
- * Currently handles `user.created` — provisions a pending client account in
- * the default organization (or links an existing/migrated user). Signature is
+ * Handles verified `user.created` / `user.updated` provisioning and
+ * `user.deleted` deactivation. Signature is
  * verified with CLERK_WEBHOOK_SIGNING_SECRET via @clerk/backend's
  * verifyWebhook; the route is mounted with a raw body parser in main.ts.
  */
@@ -62,9 +62,14 @@ export class ClerkWebhookController {
           event.data as Parameters<AuthService['provisionClerkUser']>[0],
         );
         this.logger.log(`user.created -> ${result.action}`);
+      } else if (event.type === 'user.updated') {
+        const result = await this.authService.provisionClerkUser(
+          event.data as Parameters<AuthService['provisionClerkUser']>[0],
+        );
+        this.logger.log(`user.updated -> ${result.action}`);
       } else if (event.type === 'user.deleted') {
-        // Deprovisioning policy TBD — log for now.
-        this.logger.log(`user.deleted received for ${event.data.id}`);
+        const result = await this.authService.deactivateClerkUser(event.data.id);
+        this.logger.log(`user.deleted -> ${result.action}`);
       } else {
         this.logger.debug(`Unhandled Clerk event: ${event.type}`);
       }
