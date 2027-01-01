@@ -277,12 +277,20 @@ export default function Header() {
           <div className="hidden shrink-0 items-center gap-4 xl:flex">
             <ThemeToggle />
             {!isSignedIn ? (
-              <Link
-                href="/sign-in"
-                className="rounded-full border border-primary/30 bg-primary/10 px-5 py-2 text-xs font-semibold text-primary transition-colors hover:bg-primary/20"
-              >
-                Login
-              </Link>
+              <>
+                <Link
+                  href="/sign-in"
+                  className="rounded-full border border-primary/30 bg-primary/10 px-5 py-2 text-xs font-semibold text-primary transition-colors hover:bg-primary/20"
+                >
+                  Login
+                </Link>
+                <Link
+                  href="/sign-up"
+                  className="rounded-full bg-gradient-to-r from-primary to-secondary px-5 py-2 text-xs font-semibold text-black transition-opacity hover:opacity-90"
+                >
+                  Sign Up
+                </Link>
+              </>
             ) : (
               <>
                 <Link
@@ -472,21 +480,22 @@ export default function Header() {
 
             {/* Auth */}
             {!isSignedIn ? (
-              <Link
-                href="/sign-in"
-                onClick={() => setIsOpen(false)}
-                className="group flex items-center justify-between rounded-2xl border border-primary/30 bg-primary/10 px-4 py-4 transition-all duration-300 hover:border-primary/60 hover:bg-primary/20 [@media(max-height:500px)]:py-2.5"
-              >
-                <div className="flex items-center gap-4">
-                  <span className="font-mono text-[10px] text-primary">05</span>
-
-                  <span className="text-base font-medium text-white">
-                    Login
-                  </span>
-                </div>
-
-                <ExternalLink className="h-4 w-4 shrink-0 text-primary" />
-              </Link>
+              <div className="grid grid-cols-2 gap-3">
+                <Link
+                  href="/sign-in"
+                  onClick={() => setIsOpen(false)}
+                  className="flex items-center justify-center rounded-2xl border border-primary/30 bg-primary/10 px-3 py-4 text-sm font-semibold text-white transition-all hover:border-primary/60 hover:bg-primary/20 [@media(max-height:500px)]:py-2.5"
+                >
+                  Login
+                </Link>
+                <Link
+                  href="/sign-up"
+                  onClick={() => setIsOpen(false)}
+                  className="flex items-center justify-center rounded-2xl bg-gradient-to-r from-primary to-secondary px-3 py-4 text-sm font-bold text-black transition-opacity hover:opacity-90 [@media(max-height:500px)]:py-2.5"
+                >
+                  Sign Up
+                </Link>
+              </div>
             ) : (
               <>
                 <div className="flex items-center justify-between rounded-2xl border border-primary/30 bg-primary/10 px-4 py-4 [@media(max-height:500px)]:py-2.5">
