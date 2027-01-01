@@ -147,17 +147,21 @@ export class LeadsService {
       throw new BadRequestException('Invalid contact submission status');
     }
 
-    const existing = await this.prisma.contactSubmission.findFirst({
+    const result = await this.prisma.contactSubmission.updateMany({
       where: { id, organizationId },
+      data: { status: status as SubmissionStatus },
     });
-    if (!existing) {
+    if (result.count === 0) {
       throw new NotFoundException('Contact submission not found');
     }
 
-    return this.prisma.contactSubmission.update({
-      where: { id },
-      data: { status: status as SubmissionStatus },
+    const updated = await this.prisma.contactSubmission.findFirst({
+      where: { id, organizationId },
     });
+    if (!updated) {
+      throw new NotFoundException('Contact submission not found');
+    }
+    return updated;
   }
 
   async promoteSubmissionToLead(
