@@ -23,11 +23,13 @@ function decodeJwtPayload(token: string) {
 }
 
 function isTokenExpired(payload: any): boolean {
-  if (!payload?.exp) return false;
+  // Legacy token claims are decoded here only for UI routing; the API still
+  // performs cryptographic verification. Missing expiry must fail closed.
+  if (!Number.isFinite(payload?.exp)) return true;
   return Date.now() >= payload.exp * 1000;
 }
 
-function getUserPrimaryRole(roles: string[] = []): PrimaryRole {
+function getUserPrimaryRole(roles: string[] = []): PrimaryRole | null {
   const normalized = roles.map((r) => r.toLowerCase().trim());
   if (normalized.includes("super_admin") || normalized.includes("superadmin")) return "super_admin";
   if (normalized.includes("admin")) return "admin";
@@ -59,7 +61,7 @@ function clerkOrgRoleToPrimary(orgRole: string | null | undefined): PrimaryRole 
     case "member":
       return "client";
     default:
-      return "client";
+      return null;
   }
 }
 
@@ -219,7 +221,13 @@ async function handleRequest(auth: { userId: string | null; orgRole?: string | n
     const payload = decodeJwtPayload(token);
     const roles: string[] = payload?.roles || [];
     const primaryRole = getUserPrimaryRole(roles);
-    return applyRoleRouting(request, primaryRole, pathname);
+    if (primaryRole) {
+      return applyRoleRouting(request, primaryRole, pathname);
+    }
+    if (r.isProtected || pathname === "/") {
+      return NextResponse.redirect(new URL("/unauthorized", request.url));
+    }
+    return NextResponse.next();
   }
 
   if (pathname === "/") {
