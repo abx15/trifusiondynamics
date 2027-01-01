@@ -27,26 +27,47 @@ export class UsersService {
     currentOrgId?: string,
     isSuperAdmin = false,
   ) {
-    // 1. Check if user already exists
+    const email = dto.email.toLowerCase().trim();
+    const requestedRole = dto.role.trim().toLowerCase();
+    const roleName = requestedRole === 'superadmin' ? 'super_admin' : requestedRole;
+    const allowedRoles = new Set([
+      'super_admin',
+      'admin',
+      'analyst_marketing',
+      'support_agent',
+      'client',
+    ]);
+
+    if (!allowedRoles.has(roleName)) {
+      throw new BadRequestException('Unknown role. Choose an approved AgencyOS role.');
+    }
+    if (roleName === 'super_admin' && !isSuperAdmin) {
+      throw new ForbiddenException(
+        'Only a platform super administrator can assign the super_admin role.',
+      );
+    }
+    if (dto.permissions?.length) {
+      throw new BadRequestException(
+        'Direct per-user permission grants are not supported. Assign an approved role instead.',
+      );
+    }
+
     const existing = await this.prisma.user.findFirst({
       where: {
         OR: [
-          { email: dto.email.toLowerCase().trim() },
+          { email },
           ...(dto.phone ? [{ phone: dto.phone.trim() }] : []),
         ],
       },
     });
-
     if (existing) {
       throw new ConflictException(
         'User with this email or phone already exists',
       );
     }
 
-    // 2. Determine Organization ID (Organization Isolation)
     let orgId: string;
     if (isSuperAdmin) {
-      // Superadmin can create users in any organization
       if (dto.organizationId) {
         orgId = dto.organizationId;
       } else if (currentOrgId) {
@@ -59,93 +80,71 @@ export class UsersService {
         orgId = defaultOrg.id;
       }
     } else {
-      // Admin can only create users in their own organization
-      // Ignore dto.organizationId for regular admins
       if (!currentOrgId) {
         throw new BadRequestException('Organization ID is required');
       }
       orgId = currentOrgId;
     }
 
-    // 3. Use shared default temporary password from environment
+    const organization = await this.prisma.organization.findUnique({
+      where: { id: orgId },
+      select: { id: true, isActive: true },
+    });
+    if (!organization?.isActive) {
+      throw new NotFoundException('Organization not found or inactive');
+    }
+
+    const role = await this.prisma.role.findUnique({
+      where: { name: roleName },
+    });
+    if (!role) {
+      throw new BadRequestException('Requested role is not configured.');
+    }
+
+    if (dto.linkedClientId) {
+      const linkedClient = await this.prisma.client.findFirst({
+        where: { id: dto.linkedClientId, organizationId: orgId },
+        select: { id: true },
+      });
+      if (!linkedClient) {
+        throw new NotFoundException('Client record not found in this organization');
+      }
+    }
+
     const tempPassword = process.env.DEFAULT_TEMP_PASSWORD;
     if (!tempPassword) {
       throw new Error('DEFAULT_TEMP_PASSWORD environment variable must be set');
     }
     const hashedPassword = await bcrypt.hash(tempPassword, 12);
 
-    // 4. Create User Record
-    const user = await this.prisma.user.create({
-      data: {
-        email: dto.email.toLowerCase().trim(),
-        phone: dto.phone?.trim() || null,
-        name: dto.name,
-        password: hashedPassword,
-        mustChangePassword: true,
-        organizationId: orgId,
-        linkedClientId: dto.linkedClientId || null,
-      },
-    });
-
-    // 5. Role Assignment
-    let role = await this.prisma.role.findUnique({
-      where: { name: dto.role },
-    });
-
-    // Fallback mapping if custom role string passed
-    if (!role) {
-      role =
-        (await this.prisma.role.findUnique({
-          where: { name: 'agent' },
-        })) || (await this.prisma.role.findFirst());
-    }
-
-    if (role) {
-      await this.prisma.userRole.create({
+    const user = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.user.create({
         data: {
-          userId: user.id,
-          roleId: role.id,
+          email,
+          phone: dto.phone?.trim() || null,
+          name: dto.name.trim(),
+          password: hashedPassword,
+          mustChangePassword: true,
+          organizationId: orgId,
+          linkedClientId: dto.linkedClientId || null,
         },
       });
-    }
+      await tx.userRole.create({
+        data: { userId: created.id, roleId: role.id },
+      });
+      return created;
+    });
 
-    // 6. Custom Permissions Assignment (if permissions array provided)
-    if (dto.permissions && dto.permissions.length > 0 && role) {
-      for (const permAction of dto.permissions) {
-        const perm = await this.prisma.permission.upsert({
-          where: { action: permAction },
-          update: {},
-          create: { action: permAction },
-        });
-
-        await this.prisma.rolePermission.upsert({
-          where: {
-            roleId_permissionId: {
-              roleId: role.id,
-              permissionId: perm.id,
-            },
-          },
-          update: {},
-          create: {
-            roleId: role.id,
-            permissionId: perm.id,
-          },
-        });
-      }
-    }
-
-    // Log user creation (no password logged — uses shared default)
-    console.log(
-      `[USER PROVISIONED] Email: ${user.email} | Role: ${dto.role} | Must change password on first login`,
+    this.logger.log(
+      `[USER PROVISIONED] Email: ${user.email} | Role: ${roleName} | Must change password on first login`,
     );
 
-    // Return created user WITHOUT password
     return {
       id: user.id,
       email: user.email,
       name: user.name,
       phone: user.phone,
-      role: dto.role,
+      role: roleName,
       mustChangePassword: user.mustChangePassword,
       linkedClientId: user.linkedClientId,
       organizationId: user.organizationId,
@@ -206,98 +205,135 @@ export class UsersService {
     const user = await this.prisma.user.findFirst({
       where: isSuperAdmin ? { id } : { id, organizationId: orgId },
     });
+    if (!user) throw new NotFoundException('User not found');
 
-    if (!user) {
-      throw new NotFoundException('User not found');
-    }
-
-    // Organization Isolation: Regular admins cannot change organizationId
     if (
       !isSuperAdmin &&
       dto.organizationId !== undefined &&
       dto.organizationId !== orgId
     ) {
       throw new ForbiddenException(
-        "Organization administrators cannot change a user's organization. Only super administrators can move users between organizations.",
+        "Organization administrators cannot change a user's organization.",
       );
     }
 
+    const targetOrgId =
+      isSuperAdmin && dto.organizationId ? dto.organizationId : user.organizationId;
+    if (isSuperAdmin && dto.organizationId) {
+      const targetOrganization = await this.prisma.organization.findUnique({
+        where: { id: targetOrgId },
+        select: { id: true, isActive: true },
+      });
+      if (!targetOrganization?.isActive) {
+        throw new NotFoundException('Target organization not found or inactive');
+      }
+    }
+
+    let roleRecords: Array<{ id: string; name: string }> = [];
+    let normalizedRoles: string[] | undefined;
+    if (dto.roles !== undefined) {
+      if (!Array.isArray(dto.roles) || dto.roles.length === 0) {
+        throw new BadRequestException('At least one role must remain assigned.');
+      }
+      normalizedRoles = Array.from(new Set(
+        dto.roles.map((role: string) =>
+          role.trim().toLowerCase() === 'superadmin'
+            ? 'super_admin'
+            : role.trim().toLowerCase(),
+        ),
+      ));
+      if (!isSuperAdmin && normalizedRoles.includes('super_admin')) {
+        throw new ForbiddenException(
+          'Organization administrators cannot assign the super_admin role.',
+        );
+      }
+      const allowedRoles = new Set([
+        'super_admin',
+        'admin',
+        'analyst_marketing',
+        'support_agent',
+        'client',
+      ]);
+      if (normalizedRoles.some((role) => !allowedRoles.has(role))) {
+        throw new BadRequestException('One or more requested roles are not supported.');
+      }
+      roleRecords = await this.prisma.role.findMany({
+        where: { name: { in: normalizedRoles } },
+        select: { id: true, name: true },
+      });
+      if (roleRecords.length !== normalizedRoles.length) {
+        throw new BadRequestException('One or more requested roles are not configured.');
+      }
+    }
+
+    if (dto.linkedClientId) {
+      const linkedClient = await this.prisma.client.findFirst({
+        where: { id: dto.linkedClientId, organizationId: targetOrgId },
+        select: { id: true },
+      });
+      if (!linkedClient) {
+        throw new NotFoundException('Client record not found in the target organization');
+      }
+    }
+
     const updateData: any = {};
-    if (dto.name !== undefined) updateData.name = dto.name;
-    if (dto.email !== undefined)
-      updateData.email = dto.email.toLowerCase().trim();
+    if (dto.name !== undefined) updateData.name = dto.name.trim();
+    if (dto.email !== undefined) updateData.email = dto.email.toLowerCase().trim();
     if (dto.phone !== undefined) updateData.phone = dto.phone?.trim() || null;
     if (dto.isActive !== undefined) updateData.isActive = dto.isActive;
-    if (dto.mustChangePassword !== undefined)
+    if (dto.mustChangePassword !== undefined) {
       updateData.mustChangePassword = dto.mustChangePassword;
-    if (dto.linkedClientId !== undefined)
+    }
+    if (dto.linkedClientId !== undefined) {
       updateData.linkedClientId = dto.linkedClientId || null;
+    }
+    if (isSuperAdmin && dto.organizationId !== undefined) {
+      updateData.organizationId = dto.organizationId;
+    }
     if (dto.password) {
       updateData.password = await bcrypt.hash(dto.password, 12);
     }
 
-    const updatedUser = await this.prisma.user.update({
-      where: { id },
-      data: updateData,
-      select: {
-        id: true,
-        email: true,
-        name: true,
-        phone: true,
-        isActive: true,
-        mustChangePassword: true,
-        linkedClientId: true,
-        organizationId: true,
-        roles: {
-          include: {
-            role: {
-              include: {
-                permissions: {
-                  include: {
-                    permission: true,
-                  },
-                },
-              },
-            },
+    const userSelect = {
+      id: true,
+      email: true,
+      name: true,
+      phone: true,
+      isActive: true,
+      mustChangePassword: true,
+      linkedClientId: true,
+      organizationId: true,
+      roles: {
+        include: {
+          role: {
+            include: { permissions: { include: { permission: true } } },
           },
         },
-        createdAt: true,
-        updatedAt: true,
       },
-    });
+      createdAt: true,
+      updatedAt: true,
+    } as const;
 
-    if (dto.roles !== undefined && Array.isArray(dto.roles)) {
-      // Role Assignment Security: Regular admins cannot assign superadmin roles
-      if (!isSuperAdmin) {
-        const superAdminRoles = ['superadmin', 'super_admin'];
-        const hasSuperAdminRole = dto.roles.some((role) =>
-          superAdminRoles.includes(role.toLowerCase()),
-        );
-        if (hasSuperAdminRole) {
-          throw new ForbiddenException(
-            'Organization administrators cannot assign superadmin roles. Only super administrators can assign platform-level roles.',
-          );
-        }
-      }
-
-      await this.prisma.userRole.deleteMany({
-        where: { userId: id },
+    return this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id },
+        data: updateData,
       });
 
-      for (const roleName of dto.roles) {
-        const role = await this.prisma.role.findUnique({
-          where: { name: roleName },
-        });
-
-        if (role) {
-          await this.prisma.userRole.create({
+      if (normalizedRoles && roleRecords.length) {
+        await tx.userRole.deleteMany({ where: { userId: id } });
+        for (const role of roleRecords) {
+          await tx.userRole.create({
             data: { userId: id, roleId: role.id },
           });
         }
       }
-    }
 
-    return updatedUser;
+      return tx.user.findUnique({
+        where: { id },
+        select: userSelect,
+      });
+    });
   }
 
   async approveUser(
@@ -309,32 +345,48 @@ export class UsersService {
     const user = await this.prisma.user.findFirst({
       where: isSuperAdmin ? { id } : { id, organizationId: orgId },
     });
+    if (!user) throw new NotFoundException('User not found');
 
-    if (!user) {
-      throw new NotFoundException('User not found');
+    const normalizedRoles = Array.from(new Set(
+      (roles ?? []).map((role) =>
+        role.trim().toLowerCase() === 'superadmin'
+          ? 'super_admin'
+          : role.trim().toLowerCase(),
+      ),
+    ));
+    if (normalizedRoles.length === 0) {
+      throw new BadRequestException('At least one approved role is required.');
     }
-
-    // Role Assignment Security: Regular admins cannot assign superadmin roles
-    if (!isSuperAdmin) {
-      const superAdminRoles = ['superadmin', 'super_admin'];
-      const hasSuperAdminRole = roles.some((role) =>
-        superAdminRoles.includes(role.toLowerCase()),
+    if (!isSuperAdmin && normalizedRoles.includes('super_admin')) {
+      throw new ForbiddenException(
+        'Organization administrators cannot assign the super_admin role.',
       );
-      if (hasSuperAdminRole) {
-        throw new ForbiddenException(
-          'Organization administrators cannot assign superadmin roles. Only super administrators can assign platform-level roles.',
-        );
-      }
     }
 
-    // Generate temporary password
+    const allowedRoles = new Set([
+      'super_admin',
+      'admin',
+      'analyst_marketing',
+      'support_agent',
+      'client',
+    ]);
+    if (normalizedRoles.some((role) => !allowedRoles.has(role))) {
+      throw new BadRequestException('One or more requested roles are not supported.');
+    }
+    const roleRecords = await this.prisma.role.findMany({
+      where: { name: { in: normalizedRoles } },
+      select: { id: true, name: true },
+    });
+    if (roleRecords.length !== normalizedRoles.length) {
+      throw new BadRequestException('One or more requested roles are not configured.');
+    }
+
     const tempPassword = process.env.DEFAULT_TEMP_PASSWORD;
     if (!tempPassword) {
       throw new Error('DEFAULT_TEMP_PASSWORD environment variable must be set');
     }
     const hashedPassword = await bcrypt.hash(tempPassword, 12);
 
-    // Activate user and set temporary password
     const updatedUser = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.user.update({
         where: { id },
@@ -357,29 +409,17 @@ export class UsersService {
         },
       });
 
-      // Remove existing roles
-      await tx.userRole.deleteMany({
-        where: { userId: id },
-      });
-
-      // Assign new roles
-      for (const roleName of roles) {
-        const role = await tx.role.findUnique({
-          where: { name: roleName },
+      await tx.userRole.deleteMany({ where: { userId: id } });
+      for (const role of roleRecords) {
+        await tx.userRole.create({
+          data: { userId: id, roleId: role.id },
         });
-
-        if (role) {
-          await tx.userRole.create({
-            data: { userId: id, roleId: role.id },
-          });
-        }
       }
-
       return updated;
     });
 
     this.logger.log(
-      `[USER APPROVED] Email: ${user.email} | Roles: ${roles.join(', ')} | By Admin`,
+      `[USER APPROVED] Email: ${user.email} | Roles: ${normalizedRoles.join(', ')} | By Admin`,
     );
 
     return {
@@ -391,8 +431,8 @@ export class UsersService {
       mustChangePassword: updatedUser.mustChangePassword,
       linkedClientId: updatedUser.linkedClientId,
       organizationId: updatedUser.organizationId,
-      tempPassword: tempPassword, // Return temp password for admin to share with user
-      roles: roles,
+      tempPassword,
+      roles: normalizedRoles,
       createdAt: updatedUser.createdAt,
       updatedAt: updatedUser.updatedAt,
     };
