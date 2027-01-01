@@ -83,6 +83,23 @@ export class StubsController {
     return this.leadsService.getSubmissions(user.orgId, query);
   }
 
+  @Patch('crm/contact-submissions/:id/status')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @RequirePermissions('contact-submissions:write')
+  @AdaptiveThrottle({
+    limit: 50,
+    ttl: 60000,
+    category: 'write',
+    roleMultipliers: { admin: 2 },
+  })
+  updateContactSubmissionStatus(
+    @Param('id') id: string,
+    @Body() body: { status: string },
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.leadsService.updateSubmissionStatus(id, user.orgId, body.status);
+  }
+
   @Patch('crm/leads/:id/stage')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @RequirePermissions('crm:write')
