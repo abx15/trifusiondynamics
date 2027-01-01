@@ -9,12 +9,9 @@ import { AppService } from './app.service';
 import { DatabaseModule } from './modules/database/database.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { ProjectsSubModule } from './modules/projects/projects/projects.module';
-import { HrModule } from './modules/hr/hr.module';
-import { PayrollModule } from './modules/payroll/payroll.module';
 import { AiModule } from './modules/ai/ai.module';
 import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { AutomationModule } from './modules/automation/automation.module';
-import { DeveloperModule } from './modules/developer/developer.module';
 import { UsersModule } from './modules/users/users.module';
 import { BillingModule } from './modules/billing/billing.module';
 import { DepartmentsModule } from './modules/helpdesk/departments/departments.module';
@@ -76,12 +73,9 @@ import { Reflector } from '@nestjs/core';
     ProjectsSubModule,
     ClientsModule,
     StubsModule,
-    HrModule,
-    PayrollModule,
     AiModule,
     AnalyticsModule,
     AutomationModule,
-    DeveloperModule,
     DepartmentsModule,
     RoutingModule,
     SlaModule,

@@ -7,4 +7,8 @@ export class AiChatDto {
   @IsArray()
   @IsOptional()
   conversationHistory?: any[];
+
+  @IsString()
+  @IsOptional()
+  conversationId?: string;
 }

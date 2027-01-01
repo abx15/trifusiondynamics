@@ -19,6 +19,8 @@ COPY . .
 # Stage 2: Production
 FROM python:3.11-slim
 
+RUN apt-get update -y && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 ENV NODE_ENV=production
 ENV PYTHONUNBUFFERED=1

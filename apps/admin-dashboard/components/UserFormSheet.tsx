@@ -12,10 +12,7 @@ import { Loader2, UserPlus, Trash2, Edit3 } from "lucide-react";
 const ROLES = [
   { value: "superadmin", label: "Super Admin" },
   { value: "admin", label: "Admin" },
-  { value: "sales_agent", label: "Sales Agent" },
   { value: "support_agent", label: "Support Agent" },
-  { value: "hr_agent", label: "HR Agent" },
-  { value: "employee", label: "Employee" },
   { value: "client", label: "Client" },
 ];
 
@@ -40,7 +37,7 @@ export function UserFormSheet({ open, onOpenChange, user, onSuccess }: UserFormS
       name: user?.name || "",
       email: user?.email || "",
       phone: user?.phone || "",
-      role: user?.roles?.[0]?.role?.name || "employee",
+      role: user?.roles?.[0]?.role?.name || "client",
       isActive: user?.isActive ?? true,
       mustChangePassword: user?.mustChangePassword ?? true,
     },
@@ -52,7 +49,7 @@ export function UserFormSheet({ open, onOpenChange, user, onSuccess }: UserFormS
         name: user?.name || "",
         email: user?.email || "",
         phone: user?.phone || "",
-        role: user?.roles?.[0]?.role?.name || "employee",
+        role: user?.roles?.[0]?.role?.name || "client",
         isActive: user?.isActive ?? true,
         mustChangePassword: user?.mustChangePassword ?? true,
       });

@@ -64,6 +64,12 @@ export class TicketsController {
     return this.tickets.summary(actor);
   }
 
+  @Get('assignees')
+  @RequirePermission(TICKET_PERMISSIONS.READ)
+  assignees(@Actor() actor: ActorContext) {
+    return this.tickets.listAssignees(actor);
+  }
+
   @Get()
   @RequirePermission(TICKET_PERMISSIONS.READ)
   list(@Query() query: TicketQueryDto, @Actor() actor: ActorContext) {

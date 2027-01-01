@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useAuthStore } from "./auth-store";
 
 type WebSocketMessage = {
   type: string;
@@ -49,15 +50,30 @@ export function useWebSocket(url: string): WebSocketHookReturn {
           setIsConnected(true);
           reconnectAttemptsRef.current = 0; // Reset on successful connection
 
-          // Send authentication token if available
-          let token = typeof window !== "undefined" ? sessionStorage.getItem("accessToken") : null;
-          if (!token && typeof document !== "undefined") {
-            const match = document.cookie.match(/(?:^|;\s*)access_token=([^;]+)/);
-            if (match) token = decodeURIComponent(match[1]);
-          }
-          if (token) {
-            ws.send(JSON.stringify({ type: "auth", token }));
-          }
+          // Send authentication token if available — prefer a fresh Clerk
+          // session token, then fall back to the legacy stored JWT/cookie.
+          const sendAuth = async () => {
+            let token: string | null = null;
+            const clerkGetToken = useAuthStore.getState().clerkGetToken;
+            if (clerkGetToken) {
+              try {
+                token = await clerkGetToken();
+              } catch {
+                token = null;
+              }
+            }
+            if (!token && typeof window !== "undefined") {
+              token = sessionStorage.getItem("accessToken");
+            }
+            if (!token && typeof document !== "undefined") {
+              const match = document.cookie.match(/(?:^|;\s*)access_token=([^;]+)/);
+              if (match) token = decodeURIComponent(match[1]);
+            }
+            if (token && ws.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify({ type: "auth", token }));
+            }
+          };
+          void sendAuth();
         };
 
         ws.onmessage = (event) => {

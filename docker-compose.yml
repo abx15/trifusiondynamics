@@ -123,6 +123,12 @@ services:
       # Allow both frontends
       - CORS_ALLOWED_ORIGINS=http://localhost:3000,http://localhost:3001,https://trifusiondynamics.com,https://ops.trifusiondynamics.com
       - COOKIE_DOMAIN=
+      # AI service is reached over the compose network, not the public URL in .env
+      - AI_SERVICE_URL=http://ai-service:8000
+      - AI_SERVICE_SECRET=${AI_SERVICE_SECRET}
+      - CLERK_SECRET_KEY=${CLERK_SECRET_KEY}
+      - CLERK_PUBLISHABLE_KEY=${CLERK_PUBLISHABLE_KEY}
+      - CLERK_WEBHOOK_SIGNING_SECRET=${CLERK_WEBHOOK_SIGNING_SECRET}
     depends_on:
       postgres:
         condition: service_healthy
@@ -130,6 +136,8 @@ services:
         condition: service_healthy
       mongodb:
         condition: service_healthy
+      ai-service:
+        condition: service_started
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:8000/api/docs || exit 1"]
       interval: 15s
@@ -145,6 +153,8 @@ services:
     build:
       context: .
       dockerfile: ./apps/agency-web/Dockerfile
+      args:
+        NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:-}
     container_name: agencyos-web
     ports:
       - "3000:3000"
@@ -154,6 +164,7 @@ services:
       - NEXT_PUBLIC_API_URL=http://localhost:8000/api
       - NEXT_PUBLIC_ADMIN_DASHBOARD_URL=http://localhost:3001
       - NEXT_PUBLIC_SITE_URL=http://localhost:3000
+      - CLERK_SECRET_KEY=${CLERK_SECRET_KEY}
     depends_on:
       auth-api:
         condition: service_healthy
@@ -166,6 +177,8 @@ services:
     build:
       context: .
       dockerfile: ./apps/admin-dashboard/Dockerfile
+      args:
+        NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:-}
     container_name: agencyos-dashboard
     ports:
       - "3001:3001"
@@ -174,6 +187,7 @@ services:
       - PORT=3001
       - NEXT_PUBLIC_API_URL=http://localhost:8000/api
       - NEXT_PUBLIC_WS_URL=ws://localhost:8000/ws
+      - CLERK_SECRET_KEY=${CLERK_SECRET_KEY}
     depends_on:
       auth-api:
         condition: service_healthy
@@ -191,9 +205,22 @@ services:
       - "8001:8000"
     environment:
       - ENVIRONMENT=production
+      - AI_SERVICE_SECRET=${AI_SERVICE_SECRET}
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
       - OPENAI_API_KEY=${OPENAI_API_KEY}
       - GEMINI_API_KEY=${GEMINI_API_KEY}
+      # Four-database architecture
+      - DATABASE_URL=postgresql://user:password@postgres:5432/trifusion_db
+      - MONGODB_URL=mongodb://mongodb:27017/agencyos_ai
+      - PINECONE_API_KEY=${PINECONE_API_KEY}
+      - PINECONE_INDEX=${PINECONE_INDEX:-agencyos-knowledge}
+      - RAG_TOP_K=${RAG_TOP_K:-5}
+      - RAG_SIMILARITY_THRESHOLD=${RAG_SIMILARITY_THRESHOLD:-0.25}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:8000/health || exit 1"]
       interval: 15s

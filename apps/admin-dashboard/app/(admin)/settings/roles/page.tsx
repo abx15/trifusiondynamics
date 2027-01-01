@@ -27,26 +27,13 @@ export default function RolesSettingsPage() {
           permissions: ["*:*"],
         },
         {
-          name: "developer",
-          description: "Technical access to developer options, system integrations, webhooks, request logs, and API key management.",
-          scope: "Technical Integration",
+          name: "support_agent",
+          description: "Support team access to the ticketing system, customer communications, and issue resolution.",
+          scope: "Support Modules",
           permissions: [
-            "developer:read",
-            "developer:write",
-            "automations:read",
-            "automations:write",
-          ],
-        },
-        {
-          name: "hr",
-          description: "Human resource management including employee files, salary structures, leave tracking, and attendance logs.",
-          scope: "Internal HR Modules",
-          permissions: [
-            "hr:read",
-            "hr:write",
-            "leaves:read",
-            "leaves:write",
-            "attendance:read",
+            "tickets:read",
+            "tickets:write",
+            "tickets:assign",
           ],
         },
         {

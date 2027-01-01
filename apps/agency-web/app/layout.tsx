@@ -1,23 +1,9 @@
+import { ClerkProvider } from "@clerk/nextjs";
 import type { Metadata, Viewport } from "next";
-import { Inter, Outfit } from "next/font/google";
-import Header from "@/components/layout/Header";
-import Footer from "@/components/layout/Footer";
-import StickyMobileCTA from "@/components/sections/StickyMobileCTA";
+import Chrome from "@/components/layout/Chrome";
 import ServiceWorkerRegistration from "@/components/ServiceWorkerRegistration";
 import { SITE_URL } from "@/lib/site-url";
 import "./globals.css";
-
-const inter = Inter({
-  variable: "--font-inter",
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700"],
-});
-
-const outfit = Outfit({
-  variable: "--font-outfit",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
-});
 
 export const viewport: Viewport = {
   themeColor: "#070a13",
@@ -167,10 +153,7 @@ export default function RootLayout({
   };
 
   return (
-    <html
-      lang="en"
-      className={`${inter.variable} ${outfit.variable} antialiased`}
-    >
+    <html lang="en" className="antialiased">
       <head>
         {/* ✅ Google Analytics GA4 — set NEXT_PUBLIC_GA_ID in .env */}
         {GA_ID && (
@@ -222,11 +205,10 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-screen flex flex-col bg-[#070a13] text-slate-100 font-sans pb-16 lg:pb-0">
-        <ServiceWorkerRegistration />
-        <Header />
-        <main className="flex-1 flex flex-col pt-16 sm:pt-20">{children}</main>
-        <Footer />
-        <StickyMobileCTA />
+        <ClerkProvider>
+          <ServiceWorkerRegistration />
+          <Chrome>{children}</Chrome>
+        </ClerkProvider>
       </body>
     </html>
   );

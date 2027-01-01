@@ -14,6 +14,7 @@ model Organization {
   id            String         @id @default(uuid())
   name          String
   slug          String         @unique
+  clerkOrgId    String?        @unique
   isActive      Boolean        @default(true)
   users         User[]
   departments   Department[]
@@ -31,6 +32,7 @@ model Organization {
 model User {
   id                 String        @id @default(uuid())
   email              String        @unique
+  clerkUserId        String?       @unique
   phone              String?       @unique
   password           String
   name               String
@@ -834,6 +836,71 @@ model AiKnowledgeEmbedding {
   createdAt      DateTime               @default(now())
 
   @@index([organizationId])
+  @@schema("ai")
+}
+
+// Conversation index — message bodies live in MongoDB (ai_messages).
+// This table exists for listing, search metadata and usage reporting.
+model AiConversation {
+  id             String    @id @default(uuid())
+  organizationId String
+  userId         String
+  title          String?
+  messageCount   Int       @default(0)
+  lastMessageAt  DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([organizationId, userId, lastMessageAt])
+  @@schema("ai")
+}
+
+// Knowledge base registry — the authoritative ACL + lifecycle record for
+// documents indexed into Pinecone. Vector metadata is never trusted alone.
+model AiKnowledgeDocument {
+  id             String    @id @default(uuid())
+  organizationId String
+  title          String?
+  sourceType     String    // "text" | "url" | "file"
+  sourceUrl      String?
+  fileName       String?
+  mimeType       String?
+  visibility     String    @default("internal") // "internal" | "public"
+  allowedRoles   Json      @default("[]")
+  status         String    @default("pending") // pending|processing|ready|failed
+  chunkCount     Int       @default(0)
+  errorMessage   String?   @db.Text
+  createdById    String?
+  version        Int       @default(1)
+  metadata       Json      @default("{}")
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([organizationId, status])
+  @@schema("ai")
+}
+
+// Per-request usage/cost telemetry for every LLM call.
+model AiUsageEvent {
+  id                String   @id @default(uuid())
+  organizationId    String
+  userId            String?
+  feature           String   @default("chat")
+  provider          String?
+  model             String?
+  promptTokens      Int?
+  completionTokens  Int?
+  totalTokens       Int?
+  latencyMs         Int?
+  status            String   @default("success")
+  errorMessage      String?  @db.Text
+  conversationId    String?
+  metadata          Json     @default("{}")
+  createdAt         DateTime @default(now())
+
+  @@index([organizationId, createdAt])
+  @@index([organizationId, feature, createdAt])
+  @@index([conversationId])
   @@schema("ai")
 }
 

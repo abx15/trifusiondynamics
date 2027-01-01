@@ -96,7 +96,9 @@ export function useAssignTicket() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, employeeId, type }: { id: string; employeeId: string; type?: "PRIMARY" | "SUPPORTING" }) => {
-      const { data } = await apiClient.post(`/tickets/${id}/assign`, { employeeId, type });
+      const { data } = await apiClient.post(`/tickets/${id}/assign`, {
+        primary: [{ employeeId, type: type ?? "PRIMARY" }],
+      });
       return data as Ticket;
     },
     onSuccess: (_d, vars) => {

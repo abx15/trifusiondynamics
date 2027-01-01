@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "@/lib/toast";
-import { UserCheck, ShieldAlert, BadgeCheck, CircleAlert, Crown, Users, Briefcase, User, ChevronDown, ChevronRight, UserPlus, Edit3, X, Check } from "lucide-react";
+import { UserCheck, ShieldAlert, BadgeCheck, CircleAlert, Crown, User, ChevronDown, ChevronRight, UserPlus, Edit3, X, Check } from "lucide-react";
 import apiClient from "@/lib/api-client";
 import { UserFormSheet } from "@/components/UserFormSheet";
 
@@ -36,11 +36,7 @@ const ROLE_HIERARCHY: Record<string, { level: number; icon: any; color: string; 
   superadmin: { level: 1, icon: Crown, color: "text-purple-500", bgColor: "bg-purple-500/10", borderColor: "border-purple-500/30" },
   super_admin: { level: 1, icon: Crown, color: "text-purple-500", bgColor: "bg-purple-500/10", borderColor: "border-purple-500/30" },
   admin: { level: 2, icon: ShieldAlert, color: "text-blue-500", bgColor: "bg-blue-500/10", borderColor: "border-blue-500/30" },
-  agent: { level: 3, icon: UserCheck, color: "text-emerald-500", bgColor: "bg-emerald-500/10", borderColor: "border-emerald-500/30" },
-  sales_agent: { level: 3, icon: Briefcase, color: "text-amber-500", bgColor: "bg-amber-500/10", borderColor: "border-amber-500/30", department: "Sales" },
   support_agent: { level: 3, icon: UserCheck, color: "text-cyan-500", bgColor: "bg-cyan-500/10", borderColor: "border-cyan-500/30", department: "Support" },
-  hr_agent: { level: 3, icon: Users, color: "text-pink-500", bgColor: "bg-pink-500/10", borderColor: "border-pink-500/30", department: "HR" },
-  employee: { level: 4, icon: User, color: "text-slate-500", bgColor: "bg-slate-500/10", borderColor: "border-slate-500/30" },
   client: { level: 5, icon: User, color: "text-orange-500", bgColor: "bg-orange-500/10", borderColor: "border-orange-500/30" },
 };
 
@@ -58,7 +54,7 @@ export default function UsersSettingsPage() {
   const [sheetOpen, setSheetOpen] = React.useState(false);
   const [editingUser, setEditingUser] = React.useState<Member | null>(null);
   const [approvingUser, setApprovingUser] = React.useState<Member | null>(null);
-  const [approvalRoles, setApprovalRoles] = React.useState<string[]>(['employee']);
+  const [approvalRoles, setApprovalRoles] = React.useState<string[]>(['client']);
   const [showPasswordDialog, setShowPasswordDialog] = React.useState(false);
   const [generatedPassword, setGeneratedPassword] = React.useState<string>('');
 
@@ -179,7 +175,7 @@ export default function UsersSettingsPage() {
         ['superadmin', 'super_admin', 'admin'].includes(role)
       );
       const hasAgentRole = userRoles.some(role =>
-        ['agent', 'sales_agent', 'support_agent', 'hr_agent', 'employee'].includes(role)
+        ['support_agent'].includes(role)
       );
       const hasClientRole = userRoles.includes('client');
 
@@ -422,8 +418,8 @@ export default function UsersSettingsPage() {
                   <div className="flex items-center gap-3">
                     <UserCheck className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
                     <div className="text-left">
-                      <h3 className="font-semibold text-emerald-900 dark:text-emerald-100">Agents & Employees</h3>
-                      <p className="text-xs text-emerald-600 dark:text-emerald-400">Sales, Support, HR, Staff</p>
+                      <h3 className="font-semibold text-emerald-900 dark:text-emerald-100">Support Team</h3>
+                      <p className="text-xs text-emerald-600 dark:text-emerald-400">Support agents</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-3">
@@ -518,11 +514,8 @@ export default function UsersSettingsPage() {
                   onChange={(e) => setApprovalRoles([e.target.value])}
                   className="w-full p-2 border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-zinc-800"
                 >
-                  <option value="employee">Employee</option>
-                  <option value="agent">Agent</option>
-                  <option value="sales_agent">Sales Agent</option>
+                  <option value="client">Client</option>
                   <option value="support_agent">Support Agent</option>
-                  <option value="hr_agent">HR Agent</option>
                   <option value="admin">Admin</option>
                   <option value="super_admin">Super Admin</option>
                 </select>

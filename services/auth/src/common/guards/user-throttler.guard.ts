@@ -9,8 +9,10 @@ import type {
   ThrottlerStorage,
 } from '@nestjs/throttler';
 import { Reflector } from '@nestjs/core';
+import { Optional } from '@nestjs/common';
 import * as jwt from 'jsonwebtoken';
 import { JwtPayload } from '@agency-os/types';
+import { AuthTokenService } from '../auth/auth-token.service';
 import {
   ADAPTIVE_THROTTLE_KEY,
   AdaptiveThrottleOptions,
@@ -53,50 +55,45 @@ export class UserThrottlerGuard extends ThrottlerGuard implements CanActivate {
     @InjectThrottlerOptions() options: ThrottlerModuleOptions,
     @InjectThrottlerStorage() storageService: ThrottlerStorage,
     reflector: Reflector,
+    @Optional() private readonly authTokens?: AuthTokenService,
   ) {
     super(options, storageService, reflector);
+  }
+
+  private async trackerFromToken(token: string): Promise<string | null> {
+    if (this.authTokens) {
+      const payload = await this.authTokens.resolveToken(token);
+      return payload?.sub ? `user:${payload.sub}` : null;
+    }
+    // Fallback for contexts without DI (unit tests): legacy JWT only.
+    try {
+      const secret = process.env.JWT_ACCESS_SECRET;
+      if (!secret) return null;
+      const decoded = jwt.verify(token, secret) as JwtPayload;
+      return decoded?.sub ? `user:${decoded.sub}` : null;
+    } catch {
+      return null;
+    }
   }
 
   protected override async getTracker(
     req: Record<string, any>,
   ): Promise<string> {
-    // Try Bearer token
+    // Try Bearer token (legacy JWT or Clerk session token)
     const authHeader = req.headers?.authorization;
     if (
       authHeader &&
       typeof authHeader === 'string' &&
       authHeader.startsWith('Bearer ')
     ) {
-      const token = authHeader.substring(7);
-      try {
-        const secret = process.env.JWT_ACCESS_SECRET;
-        if (secret) {
-          const decoded = jwt.verify(token, secret) as JwtPayload;
-          if (decoded && decoded.sub) {
-            return `user:${decoded.sub}`;
-          }
-        }
-      } catch {
-        // Token invalid/expired — fall back to IP
-      }
+      const tracker = await this.trackerFromToken(authHeader.substring(7));
+      if (tracker) return tracker;
     }
 
     // Try access_token cookie (less efficient but supported)
     if (req.cookies?.access_token) {
-      try {
-        const secret = process.env.JWT_ACCESS_SECRET;
-        if (secret) {
-          const decoded = jwt.verify(
-            req.cookies.access_token,
-            secret,
-          ) as JwtPayload;
-          if (decoded && decoded.sub) {
-            return `user:${decoded.sub}`;
-          }
-        }
-      } catch {
-        // Invalid cookie — fall back to IP
-      }
+      const tracker = await this.trackerFromToken(req.cookies.access_token);
+      if (tracker) return tracker;
     }
 
     // Fall back to IP for unauthenticated requests

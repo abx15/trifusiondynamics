@@ -17,7 +17,7 @@ export function useAuth() {
   const isEmployee = useMemo(
     () =>
       user?.roles?.some((role) =>
-        ["employee", "agent", "sales_agent", "support_agent", "hr_agent"].includes(
+        ["support_agent"].includes(
           role,
         ),
       ) || false,

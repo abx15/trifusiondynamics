@@ -2,15 +2,28 @@
 
 import { useState, useEffect } from "react";
 import { Ticket as TicketIcon, Filter, ShieldCheck, UserCheck, CheckCircle2, Clock, AlertTriangle, Loader2 } from "lucide-react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTickets, useAssignTicket, type Ticket } from "@/lib/hooks/useTickets";
-import { useEmployees as useEmployeesHook, type Employee } from "@/lib/hooks/useHR";
+import { apiClient } from "@/lib/api-client";
 import { useWebSocket } from "@/lib/websocket";
+
+interface TicketAssignee {
+  id: string;
+  employeeCode: string;
+  designation?: string | null;
+  user: { id: string; name: string | null; email: string } | null;
+}
 
 export default function AdminTicketsPage() {
   const [statusFilter, setStatusFilter] = useState("ALL");
   const { data: ticketsData, isLoading, error } = useTickets({ limit: 50 });
-  const { data: employees } = useEmployeesHook({ status: "ACTIVE" });
+  const { data: employees } = useQuery({
+    queryKey: ["ticket-assignees"],
+    queryFn: async () => {
+      const { data } = await apiClient.get("/tickets/assignees");
+      return (Array.isArray(data) ? data : []) as TicketAssignee[];
+    },
+  });
   const assignTicket = useAssignTicket();
   const { isConnected, lastMessage, subscribeToTicket } = useWebSocket("");
 
@@ -208,8 +221,8 @@ export default function AdminTicketsPage() {
                     className="px-2 py-1 rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-950 text-xs font-semibold text-slate-900 dark:text-white disabled:opacity-50"
                   >
                     <option value="">Unassigned</option>
-                    {employees?.map((emp: Employee) => (
-                      <option key={emp.id} value={emp.userId}>
+                    {employees?.map((emp: TicketAssignee) => (
+                      <option key={emp.id} value={emp.id}>
                         {emp.user?.name || emp.employeeCode}
                       </option>
                     ))}

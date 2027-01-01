@@ -47,7 +47,7 @@ export default async function PortfolioDetailPage({ params }: Props) {
   const allItems = await getPortfolioItems();
   const nextItem = allItems.find((p) => p.slug !== slug);
   // JSON-LD Structured Data for Case Study (CreativeWork)
-  const caseStudyJsonLd: any = {
+  const caseStudyJsonLd: Record<string, unknown> = {
     "@context": "https://schema.org",
     "@type": "CreativeWork",
     "name": item.title,

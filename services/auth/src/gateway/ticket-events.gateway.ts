@@ -7,11 +7,13 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
+import { Optional } from '@nestjs/common';
 import type { IncomingMessage as HttpIncomingMessage } from 'http';
 import type { Duplex } from 'stream';
 import { WebSocket, WebSocketServer } from 'ws';
 import * as jwt from 'jsonwebtoken';
 import { JwtPayload } from '@agency-os/types';
+import { AuthTokenService } from '../common/auth/auth-token.service';
 import { isAccessTokenBlocked } from '../modules/auth/access-token-blocklist';
 import { redisService } from '../modules/database/redis.service';
 import { TicketAuthorizationService } from '../modules/helpdesk/tickets/ticket-authorization.service';
@@ -81,7 +83,23 @@ export class TicketEventsGateway implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly httpAdapterHost: HttpAdapterHost,
     private readonly authorization: TicketAuthorizationService,
+    @Optional() private readonly authTokens?: AuthTokenService,
   ) {}
+
+  /** Resolve a WS auth token — Clerk-aware when DI is available, legacy JWT otherwise. */
+  private async resolveActorToken(token: string): Promise<JwtPayload | null> {
+    if (this.authTokens) {
+      return this.authTokens.resolveToken(token);
+    }
+    const secret = process.env.JWT_ACCESS_SECRET;
+    if (!secret) return null;
+    try {
+      if (await isAccessTokenBlocked(token, redisService)) return null;
+      return jwt.verify(token, secret) as JwtPayload;
+    } catch {
+      return null;
+    }
+  }
 
   onModuleInit(): void {
     const server = this.httpAdapterHost.httpAdapter.getHttpServer();
@@ -257,30 +275,11 @@ export class TicketEventsGateway implements OnModuleInit, OnModuleDestroy {
       return;
     }
 
-    const secret = process.env.JWT_ACCESS_SECRET;
-    if (!secret) {
-      this.send(ws, {
-        type: 'error',
-        data: { message: 'Server misconfigured: JWT_ACCESS_SECRET not set' },
-      });
-      return;
-    }
-
-    let payload: JwtPayload;
-    try {
-      payload = jwt.verify(message.token, secret) as JwtPayload;
-    } catch {
+    const payload = await this.resolveActorToken(message.token);
+    if (!payload) {
       this.send(ws, {
         type: 'error',
         data: { message: 'Invalid or expired token' },
-      });
-      return;
-    }
-
-    if (await isAccessTokenBlocked(message.token, redisService)) {
-      this.send(ws, {
-        type: 'error',
-        data: { message: 'Session has been logged out' },
       });
       return;
     }

@@ -59,26 +59,19 @@ export default function AdminLayout({
           return;
         }
 
-        // Sales Agent is allowed on CRM & Leads Inbox
-        if (primary === "sales_agent" && (path.startsWith("/crm") || path.startsWith("/leads-inbox"))) {
+        // Analyst/Marketing may use analytics, CRM read views and AI tools
+        if (
+          primary === "analyst_marketing" &&
+          (path.startsWith("/analytics") ||
+            path.startsWith("/ai") ||
+            path.startsWith("/projects"))
+        ) {
           setIsInitializing(false);
           return;
         }
 
         // Support Agent is allowed on Tickets
         if (primary === "support_agent" && path.startsWith("/tickets")) {
-          setIsInitializing(false);
-          return;
-        }
-
-        // HR Agent is allowed on HR and Payroll routes
-        if (primary === "hr_agent" && (path.startsWith("/hr") || path.startsWith("/payroll"))) {
-          setIsInitializing(false);
-          return;
-        }
-
-        // General Agent is allowed on Tickets, CRM, Leads Inbox
-        if (primary === "agent" && (path.startsWith("/tickets") || path.startsWith("/crm") || path.startsWith("/leads-inbox"))) {
           setIsInitializing(false);
           return;
         }

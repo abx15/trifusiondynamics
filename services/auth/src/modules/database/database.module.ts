@@ -4,6 +4,7 @@ import { RequestContextService } from '../../common/context/request-context.serv
 import { UnitOfWorkService } from '../../common/prisma/unit-of-work.service';
 import { AuditService } from '../../common/audit/audit.service';
 import { OutboxPublisher } from '../../common/events/outbox.publisher';
+import { AuthTokenService } from '../../common/auth/auth-token.service';
 
 @Global()
 @Module({
@@ -13,6 +14,7 @@ import { OutboxPublisher } from '../../common/events/outbox.publisher';
     UnitOfWorkService,
     AuditService,
     OutboxPublisher,
+    AuthTokenService,
   ],
   exports: [
     PrismaService,
@@ -20,6 +22,7 @@ import { OutboxPublisher } from '../../common/events/outbox.publisher';
     UnitOfWorkService,
     AuditService,
     OutboxPublisher,
+    AuthTokenService,
   ],
 })
 export class DatabaseModule {}

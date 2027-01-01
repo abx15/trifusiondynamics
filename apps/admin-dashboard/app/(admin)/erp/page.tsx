@@ -103,7 +103,7 @@ export default function ERPPage() {
           {[
             { label: "Add Client", href: "/clients/new", color: "bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-300 hover:bg-blue-100" },
             { label: "New Project", href: "/projects/new", color: "bg-indigo-50 dark:bg-indigo-900/20 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100" },
-            { label: "New Lead", href: "/crm/leads/new", color: "bg-purple-50 dark:bg-purple-900/20 text-purple-700 dark:text-purple-300 hover:bg-purple-100" },
+            { label: "New Lead", href: "/clients/new", color: "bg-purple-50 dark:bg-purple-900/20 text-purple-700 dark:text-purple-300 hover:bg-purple-100" },
             { label: "Create Invoice", href: "/billing/invoices/new", color: "bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100" },
           ].map(({ label, href, color }) => (
             <Link key={label} href={href} className={`flex items-center justify-center rounded-lg px-4 py-3 text-sm font-semibold transition-colors ${color}`}>

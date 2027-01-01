@@ -144,3 +144,90 @@ Common error scenarios:
 - Exchange code pattern only activates when cross-domain redirect is needed
 - No breaking changes to existing auth endpoints
 - Gradual migration path available
+
+## Clerk Migration (in progress)
+
+Clerk is being introduced as the primary auth provider alongside the legacy
+NestJS JWT flow (flagged cutover — both are accepted during transition).
+
+### Clerk application
+
+- Clerk app: `app_3OGl1TZeJ9GTmcf5xX0nPfBi4en` ("Trifusion Dynamics"), linked in
+  both `apps/admin-dashboard` and `apps/agency-web` via `@clerk/nextjs`.
+- Organizations enabled (development instance). Custom org roles created:
+  `org:super_admin`, `org:sales_agent`, `org:support_agent`, `org:hr_agent`,
+  `org:agent`, `org:employee`, `org:client` (plus default `org:admin`/`org:member`).
+
+### Token resolution (backend)
+
+`services/auth/src/common/auth/auth-token.service.ts` resolves inbound tokens:
+
+- **Clerk session tokens** (issuer contains `clerk`) are verified with
+  `@clerk/backend` `verifyToken` + `CLERK_SECRET_KEY`. `sub` is the Clerk user
+  id; it is mapped to `auth.User.clerkUserId`, and a canonical `JwtPayload`
+  (DB user id as `sub`, DB roles/permissions) is rebuilt — downstream guards
+  are unchanged.
+- **Legacy JWTs** verify with `JWT_ACCESS_SECRET` + Redis blocklist as before.
+
+`JwtAuthGuard`, `UserThrottlerGuard`, and `TicketEventsGateway` all accept both
+token types. `AuthTokenService` is `@Optional()` in guards so unit tests that
+instantiate them without DI keep working (legacy path only).
+
+### Schema
+
+- `auth.User.clerkUserId String? @unique`
+- `auth.Organization.clerkOrgId String? @unique`
+- Migrations: `20270101000000_add_clerk_user_id`, `20270101000001_add_clerk_org_id`
+
+### Frontend (admin-dashboard)
+
+- `proxy.ts` = `clerkMiddleware` + role routing. Clerk sessions route by
+  `orgRole` claim; requests without a Clerk session fall back to the legacy
+  `access_token` cookie logic.
+- `/login` redirects to `/sign-in` (Clerk `<SignIn>`); legacy form preserved at
+  `/login-legacy`.
+- `ClerkAuthBridge` (mounted in `Providers`) registers `getToken()` into
+  `auth-store` and loads the DB profile via `GET /auth/me` on sign-in.
+- `apiClient` attaches fresh Clerk session tokens; on 401 it retries once with
+  a new token instead of the legacy `/auth/refresh` flow.
+- WebSocket auth (`useWebSocket`, `lib/websocket.ts`) sends a Clerk token when
+  present.
+
+### Data migration
+
+`packages/database/migrate-to-clerk.ts` (run with `--apply`):
+
+- Creates Clerk Organizations from `auth.Organization` (stores `clerkOrgId`).
+- Creates Clerk users from `auth.User` (`external_id` = user id, no password —
+  users set one via "Forgot password"), stores `clerkUserId`.
+- Creates org memberships with the mapped Clerk org role.
+
+Requires `DATABASE_URL`/`DIRECT_URL` + `CLERK_SECRET_KEY`.
+
+### Clerk webhook (user provisioning)
+
+`POST /api/webhooks/clerk` (`ClerkWebhookController`) verifies deliveries via
+`verifyWebhook` (`CLERK_WEBHOOK_SIGNING_SECRET`) and handles `user.created`:
+
+- `external_id` match → links the migrated DB user (`clerkUserId`).
+- Existing email → links `clerkUserId`.
+- Brand-new sign-up → creates a pending `client` account in the default
+  organization (mirrors legacy `/auth/register`; admin activates).
+
+Local testing: `clerk webhooks listen --token "$(clerk webhooks token)"
+--forward-to http://localhost:8000/api/webhooks/clerk`, add the printed relay
+URL (`https://webhooks.clerk.com/in/c_.../`) as a webhook endpoint in the
+Clerk Dashboard, subscribe to `user.created`, and set that endpoint's
+`whsec_...` as `CLERK_WEBHOOK_SIGNING_SECRET` in `services/auth/.env`.
+
+### Known gaps / follow-ups
+
+- `organizationMembership.created` is not handled yet — org role changes made
+  in Clerk don't sync back to DB `UserRole` rows.
+- `user.deleted` is logged but not deprovisioned.
+- `mustChangePassword`/`change-password` still uses the legacy endpoint;
+  password changes should move to Clerk (`<UserProfile />` / reset flow).
+- Production instance not yet configured — run `clerk deploy` when ready.
+- agency-web is a public marketing site; its "Login" link targets the
+  admin-dashboard. Clerk sign-in/up routes exist there but sessions are
+  per-domain.
