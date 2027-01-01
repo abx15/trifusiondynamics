@@ -78,6 +78,7 @@ export function Sidebar({ collapsed = false, setCollapsed, onItemClick }: Sideba
   const isHrAgent = user?.roles?.some((r) => r === "hr_agent") || false;
   const isSalesAgent = user?.roles?.some((r) => r === "sales_agent") || false;
   const isSupportAgent = user?.roles?.some((r) => r === "support_agent") || false;
+  const isOrgAdmin = user?.roles?.some((r) => r.toLowerCase() === "admin") || false;
 
   const { data: inboxData } = useQuery({
     queryKey: ["leads-inbox-count"],
@@ -86,6 +87,7 @@ export function Sidebar({ collapsed = false, setCollapsed, onItemClick }: Sideba
       return data as { data: Array<{ status?: string }>; total: number };
     },
     staleTime: 30_000,
+    enabled: isOrgAdmin,
   });
 
   const unpromotedCount = (inboxData?.data ?? []).filter((s) => s.status === "NEW").length;
@@ -184,28 +186,6 @@ export function Sidebar({ collapsed = false, setCollapsed, onItemClick }: Sideba
   // 3. Operations Section
   const operationsItems: SidebarItem[] = [];
 
-  // CRM - visible to Admin, Sales Agent, and those with crm:read permission
-  if (isAdmin || isSalesAgent || hasPermission("crm:read")) {
-    operationsItems.push({
-      label: "CRM",
-      href: "/crm",
-      icon: Target,
-      active: pathname.startsWith("/crm") || pathname.startsWith("/leads-inbox"),
-      disabled: false,
-      subitems: [
-        { label: "Kanban Board", href: "/crm", icon: Layers, active: pathname === "/crm" },
-        {
-          label: "Leads Inbox",
-          href: "/leads-inbox",
-          icon: Inbox,
-          active: pathname === "/leads-inbox",
-          badge: unpromotedCount > 0 ? unpromotedCount : undefined,
-        },
-        { label: "Quotes", href: "/crm/quotes", icon: Quote, active: pathname.startsWith("/crm/quotes") },
-      ],
-    });
-  }
-
   if (isAdmin || hasPermission("clients:read")) {
     operationsItems.push({
       label: "Clients",
@@ -213,6 +193,18 @@ export function Sidebar({ collapsed = false, setCollapsed, onItemClick }: Sideba
       icon: Users2,
       active: pathname.startsWith("/clients"),
       disabled: false,
+    });
+  }
+
+  // Website enquiries are an Admin-owned workflow, not a CRM pipeline.
+  if (isOrgAdmin) {
+    operationsItems.push({
+      label: "Contact Submissions",
+      href: "/leads-inbox",
+      icon: Inbox,
+      active: pathname.startsWith("/leads-inbox"),
+      disabled: false,
+      badge: unpromotedCount > 0 ? unpromotedCount : undefined,
     });
   }
 
