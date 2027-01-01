@@ -64,11 +64,19 @@ export class LeadsService {
       throw new BadRequestException('Name, email, and message are required');
     }
 
-    // Never accept an implicit or body-supplied tenant for public submissions.
-    // The caller must resolve the target organization from trusted routing config.
-    const orgId = organizationId?.trim();
+    // Public contact forms must not choose their own organization. Prefer an
+    // explicitly configured organization ID; otherwise resolve the single
+    // company organization created by the idempotent database seed.
+    let orgId = organizationId?.trim() || process.env.DEFAULT_ORGANIZATION_ID?.trim();
     if (!orgId) {
-      throw new BadRequestException('A valid organization is required');
+      const defaultOrganization = await this.prisma.organization.findUnique({
+        where: { slug: 'tfx-ai-demo-org' },
+        select: { id: true, isActive: true },
+      });
+      if (!defaultOrganization?.isActive) {
+        throw new BadRequestException('The company organization is not configured');
+      }
+      orgId = defaultOrganization.id;
     }
 
     return this.prisma.contactSubmission.create({
