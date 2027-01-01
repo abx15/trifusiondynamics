@@ -98,6 +98,7 @@ async function main() {
   // 3. Create Permissions
   const permissionsToCreate = [
     'crm:read', 'crm:write',
+    'contact-submissions:read', 'contact-submissions:write',
     'billing:read', 'billing:write',
     'hr:read', 'hr:write',
     'projects:read', 'projects:write',
@@ -140,6 +141,8 @@ async function main() {
 
   // 4. Assign All Permissions to superadmin and super_admin Roles (Platform Level)
   for (const action of permissionsToCreate) {
+    // Contact form submissions are intentionally excluded from Super Admin.
+    if (action.startsWith('contact-submissions:')) continue;
     for (const roleName of ['superadmin', 'super_admin']) {
       await safeRun(`Assign ${action} to ${roleName}`, () =>
         prisma.rolePermission.upsert({
@@ -164,6 +167,7 @@ async function main() {
   // EXCLUDED: super_admin:all, developer:write, hr:write, payroll:*, helpdesk:manage_*
   const adminPermissions = [
     'crm:read', 'crm:write',
+    'contact-submissions:read', 'contact-submissions:write',
     'billing:read', 'billing:write',
     'hr:read',  // Can VIEW employees, attendance, leaves (not write)
     'projects:read', 'projects:write',
