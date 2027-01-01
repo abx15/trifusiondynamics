@@ -64,11 +64,19 @@ export class LeadsService {
       throw new BadRequestException('Name, email, and message are required');
     }
 
-    // Never accept an implicit or body-supplied tenant for public submissions.
-    // The caller must resolve the target organization from trusted routing config.
-    const orgId = organizationId?.trim();
+    // Public contact forms must not choose their own organization. Prefer an
+    // explicitly configured organization ID; otherwise resolve the single
+    // company organization created by the idempotent database seed.
+    let orgId = organizationId?.trim() || process.env.DEFAULT_ORGANIZATION_ID?.trim();
     if (!orgId) {
-      throw new BadRequestException('A valid organization is required');
+      const defaultOrganization = await this.prisma.organization.findUnique({
+        where: { slug: 'tfx-ai-demo-org' },
+        select: { id: true, isActive: true },
+      });
+      if (!defaultOrganization?.isActive) {
+        throw new BadRequestException('The company organization is not configured');
+      }
+      orgId = defaultOrganization.id;
     }
 
     return this.prisma.contactSubmission.create({
@@ -128,6 +136,32 @@ export class LeadsService {
     return this.prisma.contactSubmission.findFirst({
       where: { id, organizationId },
     });
+  }
+
+  async updateSubmissionStatus(
+    id: string,
+    organizationId: string,
+    status: string,
+  ): Promise<ContactSubmission> {
+    if (!Object.values(SubmissionStatus).includes(status as SubmissionStatus)) {
+      throw new BadRequestException('Invalid contact submission status');
+    }
+
+    const result = await this.prisma.contactSubmission.updateMany({
+      where: { id, organizationId },
+      data: { status: status as SubmissionStatus },
+    });
+    if (result.count === 0) {
+      throw new NotFoundException('Contact submission not found');
+    }
+
+    const updated = await this.prisma.contactSubmission.findFirst({
+      where: { id, organizationId },
+    });
+    if (!updated) {
+      throw new NotFoundException('Contact submission not found');
+    }
+    return updated;
   }
 
   async promoteSubmissionToLead(

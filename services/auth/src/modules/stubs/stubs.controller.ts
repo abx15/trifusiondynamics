@@ -54,25 +54,9 @@ export class StubsController {
     return this.leadsService.createLead(body, user.orgId);
   }
 
-  @Post('crm/leads/from-submission/:submissionId')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @RequirePermissions('crm:write')
-  @AdaptiveThrottle({
-    limit: 50,
-    ttl: 60000,
-    category: 'write',
-    roleMultipliers: { admin: 2, super_admin: 5 },
-  })
-  promoteSubmissionToLead(
-    @Param('submissionId') submissionId: string,
-    @CurrentUser() user: JwtPayload,
-  ) {
-    return this.leadsService.promoteSubmissionToLead(submissionId, user.orgId);
-  }
-
   @Get('crm/contact-submissions')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @RequirePermissions('crm:read')
+  @RequirePermissions('contact-submissions:read')
   @AdaptiveThrottle({
     limit: 100,
     ttl: 60000,
@@ -81,6 +65,23 @@ export class StubsController {
   })
   getContactSubmissions(@Query() query: any, @CurrentUser() user: JwtPayload) {
     return this.leadsService.getSubmissions(user.orgId, query);
+  }
+
+  @Patch('crm/contact-submissions/:id/status')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @RequirePermissions('contact-submissions:write')
+  @AdaptiveThrottle({
+    limit: 50,
+    ttl: 60000,
+    category: 'write',
+    roleMultipliers: { admin: 2 },
+  })
+  updateContactSubmissionStatus(
+    @Param('id') id: string,
+    @Body() body: { status: string },
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.leadsService.updateSubmissionStatus(id, user.orgId, body.status);
   }
 
   @Patch('crm/leads/:id/stage')
@@ -177,13 +178,15 @@ export class StubsController {
     category: 'write',
     roleMultipliers: { admin: 2, super_admin: 5 },
   })
-  createCmsLead(@Body() body: any, @Query('orgId') orgId?: string) {
-    return this.leadsService.createSubmission(body, orgId);
+  createCmsLead(@Body() body: any) {
+    // Public submissions always target the configured company organization.
+    // Never trust an orgId supplied by an anonymous website visitor.
+    return this.leadsService.createSubmission(body);
   }
 
   @Get('cms/leads')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @RequirePermissions('crm:read')
+  @RequirePermissions('contact-submissions:read')
   @AdaptiveThrottle({
     limit: 100,
     ttl: 60000,

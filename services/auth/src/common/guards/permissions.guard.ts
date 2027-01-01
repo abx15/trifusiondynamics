@@ -8,6 +8,12 @@ import { Reflector } from '@nestjs/core';
 import { PERMISSIONS_KEY } from '../decorators/require-permission.decorator';
 import { JwtPayload } from '@agency-os/types';
 
+const SUPER_ADMIN_ROLES = new Set(['superadmin', 'super_admin']);
+const CONTACT_SUBMISSION_PERMISSIONS = new Set([
+  'contact-submissions:read',
+  'contact-submissions:write',
+]);
+
 @Injectable()
 export class PermissionsGuard implements CanActivate {
   constructor(private reflector: Reflector) {}
@@ -23,27 +29,28 @@ export class PermissionsGuard implements CanActivate {
     }
 
     const request = context.switchToHttp().getRequest();
-    const user = request.user as JwtPayload;
+    const user = request.user as JwtPayload | undefined;
 
     if (!user) {
       throw new ForbiddenException('User session not found');
     }
 
-    // Superadmin roles have full access across all organizations
-    const superAdminRoles = ['superadmin', 'super_admin'];
-    const isSuperAdmin = user.roles?.some((role) =>
-      superAdminRoles.includes(role.toLowerCase()),
-    );
-    if (isSuperAdmin) {
-      return true;
+    const roles = (user.roles ?? []).map((role) => role.toLowerCase());
+    const isSuperAdmin = roles.some((role) => SUPER_ADMIN_ROLES.has(role));
+
+    // Contact-form submissions are intentionally owned by ADMIN. Even the
+    // platform Super Admin must not read or mutate individual submissions.
+    if (
+      isSuperAdmin &&
+      requiredPermissions.some((permission) =>
+        CONTACT_SUBMISSION_PERMISSIONS.has(permission),
+      )
+    ) {
+      throw new ForbiddenException('Contact submissions are restricted to Admin');
     }
 
-    // Admin roles have full access WITHIN their own organization only
-    // The actual organization scoping is enforced in the service layer
-    // by filtering queries with user.orgId
-    const adminRoles = ['admin', 'superadmin', 'super_admin'];
-    if (user.roles && adminRoles.some((role) => user.roles.includes(role))) {
-      // Admin can access - organization scoping handled in services
+    // No ADMIN bypass: organization administrators must hold every permission.
+    if (isSuperAdmin) {
       return true;
     }
 
