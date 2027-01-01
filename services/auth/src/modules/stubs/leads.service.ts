@@ -138,6 +138,28 @@ export class LeadsService {
     });
   }
 
+  async updateSubmissionStatus(
+    id: string,
+    organizationId: string,
+    status: string,
+  ): Promise<ContactSubmission> {
+    if (!Object.values(SubmissionStatus).includes(status as SubmissionStatus)) {
+      throw new BadRequestException('Invalid contact submission status');
+    }
+
+    const existing = await this.prisma.contactSubmission.findFirst({
+      where: { id, organizationId },
+    });
+    if (!existing) {
+      throw new NotFoundException('Contact submission not found');
+    }
+
+    return this.prisma.contactSubmission.update({
+      where: { id },
+      data: { status: status as SubmissionStatus },
+    });
+  }
+
   async promoteSubmissionToLead(
     submissionId: string,
     organizationId: string,
