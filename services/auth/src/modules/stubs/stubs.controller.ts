@@ -72,7 +72,7 @@ export class StubsController {
 
   @Get('crm/contact-submissions')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @RequirePermissions('crm:read')
+  @RequirePermissions('contact-submissions:read')
   @AdaptiveThrottle({
     limit: 100,
     ttl: 60000,
@@ -177,13 +177,15 @@ export class StubsController {
     category: 'write',
     roleMultipliers: { admin: 2, super_admin: 5 },
   })
-  createCmsLead(@Body() body: any, @Query('orgId') orgId?: string) {
-    return this.leadsService.createSubmission(body, orgId);
+  createCmsLead(@Body() body: any) {
+    // Public submissions always target the configured company organization.
+    // Never trust an orgId supplied by an anonymous website visitor.
+    return this.leadsService.createSubmission(body);
   }
 
   @Get('cms/leads')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @RequirePermissions('crm:read')
+  @RequirePermissions('contact-submissions:read')
   @AdaptiveThrottle({
     limit: 100,
     ttl: 60000,
