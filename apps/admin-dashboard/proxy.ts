@@ -36,7 +36,7 @@ function getUserPrimaryRole(roles: string[] = []): PrimaryRole | null {
   if (normalized.includes("analyst") || normalized.includes("marketing")) return "analyst_marketing";
   if (normalized.includes("support_agent") || normalized.includes("support")) return "support_agent";
   if (normalized.includes("client")) return "client";
-  return "client";
+  return null;
 }
 
 /** Maps a Clerk org role key (e.g. "org:sales_agent") to the app's PrimaryRole. */
@@ -187,10 +187,8 @@ async function handleRequest(auth: { userId: string | null; orgRole?: string | n
     if (primaryRole) {
       return applyRoleRouting(request, primaryRole, pathname);
     }
-    if (r.isProtected) {
-      const loginUrl = new URL("/login", request.url);
-      loginUrl.searchParams.set("callbackUrl", pathname);
-      return NextResponse.redirect(loginUrl);
+    if (r.isProtected || pathname === "/") {
+      return NextResponse.redirect(new URL("/unauthorized", request.url));
     }
     return NextResponse.next();
   }
