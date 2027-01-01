@@ -106,20 +106,6 @@ export function Sidebar({ collapsed = false, setCollapsed, onItemClick }: Sideba
         active: pathname === "/dashboard",
         disabled: false,
       },
-      {
-        label: "ERP",
-        href: "/erp",
-        icon: Layers,
-        active: pathname === "/erp",
-        disabled: false,
-      },
-      {
-        label: "Finance",
-        href: "/finance",
-        icon: TrendingUp,
-        active: pathname === "/finance",
-        disabled: false,
-      }
     );
   }
 
@@ -150,36 +136,6 @@ export function Sidebar({ collapsed = false, setCollapsed, onItemClick }: Sideba
     menuGroups.push({
       label: "Overview",
       items: overviewItems,
-    });
-  }
-
-  // 2. Employee Self-Service Section - for employees and agents (who are also employees)
-  if (isEmployee || isAgent || isHrAgent || isSalesAgent || isSupportAgent) {
-    menuGroups.push({
-      label: "Employee Self-Service",
-      items: [
-        {
-          label: "My Attendance",
-          href: "/attendance",
-          icon: Clock,
-          active: pathname === "/attendance",
-          disabled: false,
-        },
-        {
-          label: "My Leaves",
-          href: "/leave",
-          icon: Calendar,
-          active: pathname === "/leave",
-          disabled: false,
-        },
-        {
-          label: "My Payslips",
-          href: "/payslips",
-          icon: Wallet,
-          active: pathname === "/payslips",
-          disabled: false,
-        },
-      ],
     });
   }
 
@@ -218,60 +174,6 @@ export function Sidebar({ collapsed = false, setCollapsed, onItemClick }: Sideba
     });
   }
 
-  if (isAdmin || hasPermission("billing:read")) {
-    operationsItems.push({
-      label: "Billing",
-      href: "/billing/invoices",
-      icon: CreditCard,
-      active: pathname.startsWith("/billing"),
-      disabled: false,
-      subitems: [
-        { label: "Invoices", href: "/billing/invoices", icon: Receipt, active: pathname.startsWith("/billing/invoices") },
-        { label: "Estimates", href: "/billing/estimates", icon: ClipboardList, active: pathname.startsWith("/billing/estimates") },
-        { label: "Subscriptions", href: "/billing/subscriptions", icon: RefreshCw, active: pathname.startsWith("/billing/subscriptions") },
-        { label: "Expenses", href: "/billing/expenses", icon: DollarSign, active: pathname.startsWith("/billing/expenses") },
-      ],
-    });
-  }
-
-  // HR Portal - visible to Admin, HR Agent, and those with hr:read permission
-  if (isAdmin || isHrAgent || hasPermission("hr:read")) {
-    operationsItems.push({
-      label: "HR Portal",
-      href: "/hr/employees",
-      icon: HeartHandshake,
-      active: pathname.startsWith("/hr"),
-      disabled: false,
-      subitems: [
-        { label: "Employees", href: "/hr/employees", icon: Users2, active: pathname.startsWith("/hr/employees") },
-        { label: "Leaves", href: "/hr/leaves", icon: Calendar, active: pathname.startsWith("/hr/leaves") },
-        { label: "Recruitment", href: "/hr/recruitment", icon: ClipboardList, active: pathname.startsWith("/hr/recruitment") },
-      ],
-    });
-  }
-
-  // Payroll - only admin (not agent)
-  if (isAdmin || hasPermission("payroll:read")) {
-    operationsItems.push({
-      label: "Payroll Management",
-      href: "/payroll",
-      icon: DollarSign,
-      active: pathname.startsWith("/payroll"),
-      disabled: false,
-    });
-  }
-
-  // Support Tickets - visible to Admin, Support Agent, and those with helpdesk/projects:read
-  if (isAdmin || isSupportAgent || hasPermission("helpdesk:read") || hasPermission("projects:read")) {
-    operationsItems.push({
-      label: "Support Tickets",
-      href: "/tickets",
-      icon: HelpCircle,
-      active: pathname.startsWith("/tickets"),
-      disabled: false,
-    });
-  }
-
   if (operationsItems.length > 0) {
     menuGroups.push({
       label: "Operations",
@@ -296,16 +198,6 @@ export function Sidebar({ collapsed = false, setCollapsed, onItemClick }: Sideba
         { label: "Meeting Summary", href: "/ai/meeting-summary", icon: ClipboardList, active: pathname === "/ai/meeting-summary" },
         { label: "AI Assistant", href: "/ai/assistant", icon: HelpCircle, active: pathname === "/ai/assistant" },
       ],
-    });
-  }
-
-  if (isAdmin || hasPermission("automation:read")) {
-    technicalItems.push({
-      label: "Automations",
-      href: "/automation",
-      icon: GitBranch,
-      active: pathname.startsWith("/automation"),
-      disabled: false,
     });
   }
 
