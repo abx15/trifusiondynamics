@@ -207,75 +207,82 @@ export class AuthService {
   }
 
   async register(dto: RegisterDto): Promise<AuthResponse> {
-    const slug = dto.organizationName
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '');
-    const orgSlug = `${slug}-${Date.now()}`;
+    const email = dto.email.toLowerCase().trim();
+    const configuredOrganizationId = process.env.DEFAULT_ORGANIZATION_ID?.trim();
 
-    // Wrap org creation, user creation, role assignment, and refresh-token
-    // materialization in a single transaction so a partial failure cannot leave
-    // an org without an admin user.
-    return this.prisma.$transaction(async (tx) => {
-      const org = await tx.organization.create({
+    // Public registration always joins the one configured company. The
+    // organizationName supplied by the browser is intentionally not trusted.
+    const organization = configuredOrganizationId
+      ? await this.prisma.organization.findUnique({ where: { id: configuredOrganizationId } })
+      : await this.prisma.organization.findUnique({ where: { slug: 'tfx-ai-demo-org' } });
+
+    if (!organization?.isActive) {
+      throw new HttpException(
+        'Client registration is temporarily unavailable',
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
+
+    const clientRole = await this.prisma.role.findUnique({ where: { name: 'client' } });
+    if (!clientRole) {
+      throw new HttpException(
+        'Client access role is not configured',
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
+
+    const existingUser = await this.prisma.user.findUnique({ where: { email } });
+    if (existingUser) {
+      throw new HttpException('An account with this email already exists', HttpStatus.CONFLICT);
+    }
+
+    const hashedPassword = await bcrypt.hash(dto.password, 12);
+    const result = await this.prisma.$transaction(async (tx) => {
+      const client = await tx.client.create({
         data: {
-          name: dto.organizationName,
-          slug: orgSlug,
-          isActive: true,
+          name: dto.name.trim(),
+          email,
+          organizationId: organization.id,
+          status: 'ACTIVE',
         },
       });
 
-      const hashedPassword = await bcrypt.hash(dto.password, 12);
       const user = await tx.user.create({
         data: {
-          email: dto.email.toLowerCase().trim(),
-          name: dto.name,
+          email,
+          name: dto.name.trim(),
           password: hashedPassword,
-          organizationId: org.id,
-          isActive: false, // User is inactive until admin approval
+          organizationId: organization.id,
+          linkedClientId: client.id,
+          isActive: false, // Admin activates the account after registration review.
           mustChangePassword: false,
+          roles: { create: { roleId: clientRole.id } },
+        },
+        include: {
+          roles: { include: { role: { include: { permissions: { include: { permission: true } } } } } },
         },
       });
 
-      // Don't assign any roles initially - admin will assign roles after approval
-      const permissionsList: string[] = [];
-      const jwtPayload: JwtPayload = {
-        sub: user.id,
-        email: user.email,
-        orgId: user.organizationId,
-        roles: [],
-        permissions: permissionsList,
-      };
-
-      const accessToken = await this.generateAccessToken(jwtPayload);
-      const refreshToken = await this.generateRefreshToken(jwtPayload);
-
-      await tx.refreshToken.create({
-        data: {
-          token: refreshToken,
-          userId: user.id,
-          expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-          revoked: false,
-        },
-      });
-
-      return {
-        accessToken,
-        refreshToken,
-        user: {
-          id: user.id,
-          email: user.email,
-          name: user.name,
-          isActive: user.isActive,
-          mustChangePassword: user.mustChangePassword,
-          organizationId: user.organizationId,
-          roles: [],
-          permissions: permissionsList,
-          createdAt: user.createdAt.toISOString(),
-          updatedAt: user.updatedAt.toISOString(),
-        },
-      };
+      return { user, client };
     });
+
+    // Do not issue a usable session to a pending account.
+    return {
+      accessToken: '',
+      refreshToken: '',
+      user: {
+        id: result.user.id,
+        email: result.user.email,
+        name: result.user.name,
+        isActive: result.user.isActive,
+        mustChangePassword: result.user.mustChangePassword,
+        organizationId: result.user.organizationId,
+        roles: ['client'],
+        permissions: [],
+        createdAt: result.user.createdAt.toISOString(),
+        updatedAt: result.user.updatedAt.toISOString(),
+      },
+    };
   }
 
   async logout(
