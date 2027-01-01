@@ -55,7 +55,7 @@ export interface UsageSummary {
 
 export interface ProviderStatus {
   chat: Record<string, { configured: boolean; prefix?: string }>;
-  embeddings: { status: string; provider?: string; model?: string; dimensions?: number };
+  embeddings: { status: string; provider?: string; model?: string; dimensions?: number; error?: string };
   vectorStore: { status: string; index?: string; vectors?: number };
 }
 

@@ -1,18 +1,16 @@
 import { SignIn } from "@clerk/nextjs";
 import { Suspense } from "react";
-
-const ADMIN_URL =
-  process.env.NEXT_PUBLIC_ADMIN_DASHBOARD_URL || "http://localhost:3001";
+import AuthShell from "@/components/auth/AuthShell";
 
 export default function SignInPage() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#0b101d]">
+    <AuthShell>
       <Suspense>
         <SignIn
-          fallbackRedirectUrl={`${ADMIN_URL}/client/dashboard`}
+          fallbackRedirectUrl="/portal"
           signUpUrl="/sign-up"
         />
       </Suspense>
-    </div>
+    </AuthShell>
   );
 }

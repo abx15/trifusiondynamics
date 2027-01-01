@@ -5,6 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { Menu, X, ArrowRight, ExternalLink, ChevronDown } from "lucide-react";
+import { UserButton, useAuth } from "@clerk/nextjs";
 import ThemeToggle from "@/components/layout/ThemeToggle";
 import { SERVICES_DATA } from "@/lib/cms-static-data";
 
@@ -28,6 +29,7 @@ export default function Header() {
   const [isOpen, setIsOpen] = useState(false);
   const [isServicesOpen, setIsServicesOpen] = useState(false);
   const pathname = usePathname();
+  const { isSignedIn } = useAuth();
   const [previousPathname, setPreviousPathname] = useState(pathname);
 
   const menuButtonRef = useRef<HTMLButtonElement>(null);
@@ -274,18 +276,32 @@ export default function Header() {
           {/* DESKTOP CTA */}
           <div className="hidden shrink-0 items-center gap-4 xl:flex">
             <ThemeToggle />
-            <Link
-              href="/sign-in"
-              className="text-xs font-semibold text-slate-300 transition-colors hover:text-white"
-            >
-              Login
-            </Link>
-            <Link
-              href="/sign-up"
-              className="text-xs font-semibold text-primary transition-colors hover:text-white"
-            >
-              Sign Up
-            </Link>
+            {!isSignedIn ? (
+              <>
+                <Link
+                  href="/sign-in"
+                  className="text-xs font-semibold text-slate-300 transition-colors hover:text-white"
+                >
+                  Login
+                </Link>
+                <Link
+                  href="/sign-up"
+                  className="text-xs font-semibold text-primary transition-colors hover:text-white"
+                >
+                  Sign Up
+                </Link>
+              </>
+            ) : (
+              <>
+                <Link
+                  href="/portal"
+                  className="text-xs font-semibold text-primary transition-colors hover:text-white"
+                >
+                  Dashboard
+                </Link>
+                <UserButton />
+              </>
+            )}
 
             <Link
               href="/contact"
@@ -463,37 +479,58 @@ export default function Header() {
             <div className="my-6 h-px bg-white/10 [@media(max-height:500px)]:my-3" />
 
             {/* Auth */}
-            <Link
-              href="/sign-in"
-              onClick={() => setIsOpen(false)}
-              className="group flex items-center justify-between rounded-2xl border border-white/5 px-4 py-4 transition-all duration-300 hover:border-white/10 hover:bg-white/[0.04] [@media(max-height:500px)]:py-2.5"
-            >
-              <div className="flex items-center gap-4">
-                <span className="font-mono text-[10px] text-slate-600">05</span>
+            {!isSignedIn ? (
+              <>
+                <Link
+                  href="/sign-in"
+                  onClick={() => setIsOpen(false)}
+                  className="group flex items-center justify-between rounded-2xl border border-white/5 px-4 py-4 transition-all duration-300 hover:border-white/10 hover:bg-white/[0.04] [@media(max-height:500px)]:py-2.5"
+                >
+                  <div className="flex items-center gap-4">
+                    <span className="font-mono text-[10px] text-slate-600">05</span>
 
-                <span className="text-base font-medium text-slate-300 transition-colors group-hover:text-white">
-                  Login
-                </span>
-              </div>
+                    <span className="text-base font-medium text-slate-300 transition-colors group-hover:text-white">
+                      Login
+                    </span>
+                  </div>
 
-              <ExternalLink className="h-4 w-4 shrink-0 text-slate-600 transition-colors group-hover:text-primary" />
-            </Link>
+                  <ExternalLink className="h-4 w-4 shrink-0 text-slate-600 transition-colors group-hover:text-primary" />
+                </Link>
 
-            <Link
-              href="/sign-up"
-              onClick={() => setIsOpen(false)}
-              className="group flex items-center justify-between rounded-2xl border border-primary/30 bg-primary/10 px-4 py-4 transition-all duration-300 hover:border-primary/60 hover:bg-primary/20 [@media(max-height:500px)]:py-2.5"
-            >
-              <div className="flex items-center gap-4">
-                <span className="font-mono text-[10px] text-primary">06</span>
+                <Link
+                  href="/sign-up"
+                  onClick={() => setIsOpen(false)}
+                  className="group flex items-center justify-between rounded-2xl border border-primary/30 bg-primary/10 px-4 py-4 transition-all duration-300 hover:border-primary/60 hover:bg-primary/20 [@media(max-height:500px)]:py-2.5"
+                >
+                  <div className="flex items-center gap-4">
+                    <span className="font-mono text-[10px] text-primary">06</span>
 
-                <span className="text-base font-medium text-white">
-                  Sign Up
-                </span>
-              </div>
+                    <span className="text-base font-medium text-white">
+                      Sign Up
+                    </span>
+                  </div>
 
-              <ArrowRight className="h-4 w-4 shrink-0 text-primary" />
-            </Link>
+                  <ArrowRight className="h-4 w-4 shrink-0 text-primary" />
+                </Link>
+              </>
+            ) : (
+              <>
+                <div className="flex items-center justify-between rounded-2xl border border-primary/30 bg-primary/10 px-4 py-4 [@media(max-height:500px)]:py-2.5">
+                  <span className="text-base font-medium text-white">My Account</span>
+                  <UserButton />
+                </div>
+                <Link
+                  href="/portal"
+                  onClick={() => setIsOpen(false)}
+                  className="group flex items-center justify-between rounded-2xl border border-white/5 px-4 py-4 transition-all duration-300 hover:border-white/10 hover:bg-white/[0.04] [@media(max-height:500px)]:py-2.5"
+                >
+                  <span className="text-base font-medium text-slate-300 transition-colors group-hover:text-white">
+                    Dashboard
+                  </span>
+                  <ArrowRight className="h-4 w-4 shrink-0 text-slate-600 transition-colors group-hover:text-primary" />
+                </Link>
+              </>
+            )}
           </nav>
 
           {/* BOTTOM CTA */}
