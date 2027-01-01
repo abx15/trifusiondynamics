@@ -13,12 +13,30 @@ export const apiClient = axios.create({
 });
 
 apiClient.interceptors.request.use(
-  (config) => {
+  async (config) => {
+    if (config.headers.Authorization) {
+      return config;
+    }
+
+    // Prefer a fresh Clerk session token when the user is signed in via Clerk.
+    const clerkGetToken = useAuthStore.getState().clerkGetToken;
+    if (clerkGetToken) {
+      try {
+        const clerkToken = await clerkGetToken();
+        if (clerkToken) {
+          config.headers.Authorization = `Bearer ${clerkToken}`;
+          return config;
+        }
+      } catch {
+        // Fall through to legacy token
+      }
+    }
+
     let token = useAuthStore.getState().accessToken;
     if (!token && typeof window !== "undefined") {
       token = sessionStorage.getItem("accessToken") || null;
     }
-    if (token && !config.headers.Authorization) {
+    if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
     return config;
@@ -46,6 +64,25 @@ apiClient.interceptors.response.use(
       }
 
       originalRequest._retry = true;
+
+      // Clerk sessions: retry once with a freshly minted session token.
+      const clerkGetToken = useAuthStore.getState().clerkGetToken;
+      if (clerkGetToken) {
+        try {
+          const freshToken = await clerkGetToken();
+          if (freshToken) {
+            originalRequest.headers.Authorization = `Bearer ${freshToken}`;
+            return apiClient(originalRequest);
+          }
+        } catch {
+          // fall through to sign-out handling below
+        }
+        useAuthStore.getState().clearAuth();
+        if (typeof window !== "undefined") {
+          window.location.href = "/login";
+        }
+        return Promise.reject(error);
+      }
 
       try {
         let refreshToken: string | undefined;

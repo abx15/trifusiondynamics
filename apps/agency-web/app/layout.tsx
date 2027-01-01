@@ -1,3 +1,4 @@
+import { ClerkProvider } from "@clerk/nextjs";
 import type { Metadata, Viewport } from "next";
 import { Inter, Outfit } from "next/font/google";
 import Header from "@/components/layout/Header";
@@ -222,11 +223,13 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-screen flex flex-col bg-[#070a13] text-slate-100 font-sans pb-16 lg:pb-0">
-        <ServiceWorkerRegistration />
-        <Header />
-        <main className="flex-1 flex flex-col pt-16 sm:pt-20">{children}</main>
-        <Footer />
-        <StickyMobileCTA />
+        <ClerkProvider>
+          <ServiceWorkerRegistration />
+          <Header />
+          <main className="flex-1 flex flex-col pt-16 sm:pt-20">{children}</main>
+          <Footer />
+          <StickyMobileCTA />
+        </ClerkProvider>
       </body>
     </html>
   );

@@ -16,7 +16,7 @@ export class CreateUserDto {
 
   @IsNotEmpty()
   @IsString()
-  role!: string; // 'superadmin' | 'agent' | 'client' or custom role name
+  role!: string; // 'superadmin' | 'admin' | 'support_agent' | 'client' or custom role name
 
   @IsOptional()
   @IsString()

@@ -24,12 +24,6 @@ const SERVICES_BY_CATEGORY = SERVICES_DATA.reduce<Map<string, typeof SERVICES_DA
   new Map(),
 );
 
-const ADMIN_URL =
-  process.env.NEXT_PUBLIC_ADMIN_DASHBOARD_URL ||
-  (process.env.NODE_ENV === "production"
-    ? "https://trifusiondynamicsadmin.vercel.app"
-    : "http://localhost:3001");
-
 export default function Header() {
   const [isOpen, setIsOpen] = useState(false);
   const [isServicesOpen, setIsServicesOpen] = useState(false);
@@ -280,12 +274,18 @@ export default function Header() {
           {/* DESKTOP CTA */}
           <div className="hidden shrink-0 items-center gap-4 xl:flex">
             <ThemeToggle />
-            <a
-              href={`${ADMIN_URL}/login`}
+            <Link
+              href="/sign-in"
               className="text-xs font-semibold text-slate-300 transition-colors hover:text-white"
             >
               Login
-            </a>
+            </Link>
+            <Link
+              href="/sign-up"
+              className="text-xs font-semibold text-primary transition-colors hover:text-white"
+            >
+              Sign Up
+            </Link>
 
             <Link
               href="/contact"
@@ -462,9 +462,9 @@ export default function Header() {
 
             <div className="my-6 h-px bg-white/10 [@media(max-height:500px)]:my-3" />
 
-            {/* Login */}
-            <a
-              href={`${ADMIN_URL}/login`}
+            {/* Auth */}
+            <Link
+              href="/sign-in"
               onClick={() => setIsOpen(false)}
               className="group flex items-center justify-between rounded-2xl border border-white/5 px-4 py-4 transition-all duration-300 hover:border-white/10 hover:bg-white/[0.04] [@media(max-height:500px)]:py-2.5"
             >
@@ -472,12 +472,28 @@ export default function Header() {
                 <span className="font-mono text-[10px] text-slate-600">05</span>
 
                 <span className="text-base font-medium text-slate-300 transition-colors group-hover:text-white">
-                  Client Login
+                  Login
                 </span>
               </div>
 
               <ExternalLink className="h-4 w-4 shrink-0 text-slate-600 transition-colors group-hover:text-primary" />
-            </a>
+            </Link>
+
+            <Link
+              href="/sign-up"
+              onClick={() => setIsOpen(false)}
+              className="group flex items-center justify-between rounded-2xl border border-primary/30 bg-primary/10 px-4 py-4 transition-all duration-300 hover:border-primary/60 hover:bg-primary/20 [@media(max-height:500px)]:py-2.5"
+            >
+              <div className="flex items-center gap-4">
+                <span className="font-mono text-[10px] text-primary">06</span>
+
+                <span className="text-base font-medium text-white">
+                  Sign Up
+                </span>
+              </div>
+
+              <ArrowRight className="h-4 w-4 shrink-0 text-primary" />
+            </Link>
           </nav>
 
           {/* BOTTOM CTA */}

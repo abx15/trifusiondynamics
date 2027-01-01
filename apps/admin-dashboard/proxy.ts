@@ -1,14 +1,12 @@
+import { clerkMiddleware } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
 export type PrimaryRole =
   | "super_admin"
   | "admin"
-  | "sales_agent"
+  | "analyst_marketing"
   | "support_agent"
-  | "hr_agent"
-  | "agent"
-  | "employee"
   | "client";
 
 function decodeJwtPayload(token: string) {
@@ -33,13 +31,36 @@ function getUserPrimaryRole(roles: string[] = []): PrimaryRole {
   const normalized = roles.map((r) => r.toLowerCase().trim());
   if (normalized.includes("super_admin") || normalized.includes("superadmin")) return "super_admin";
   if (normalized.includes("admin")) return "admin";
-  if (normalized.includes("sales_agent") || normalized.includes("sales")) return "sales_agent";
+  if (normalized.includes("analyst") || normalized.includes("marketing")) return "analyst_marketing";
   if (normalized.includes("support_agent") || normalized.includes("support")) return "support_agent";
-  if (normalized.includes("hr_agent") || normalized.includes("hr")) return "hr_agent";
-  if (normalized.includes("agent")) return "agent";
-  if (normalized.includes("employee") || normalized.includes("worker") || normalized.includes("staff")) return "employee";
   if (normalized.includes("client")) return "client";
-  return "employee";
+  return "client";
+}
+
+/** Maps a Clerk org role key (e.g. "org:sales_agent") to the app's PrimaryRole. */
+function clerkOrgRoleToPrimary(orgRole: string | null | undefined): PrimaryRole | null {
+  if (!orgRole) return null;
+  const key = orgRole.toLowerCase().replace(/^org:/, "").trim();
+  switch (key) {
+    case "super_admin":
+    case "superadmin":
+      return "super_admin";
+    case "admin":
+      return "admin";
+    case "analyst_marketing":
+    case "analyst":
+    case "marketing":
+      return "analyst_marketing";
+    case "support_agent":
+    case "support":
+      return "support_agent";
+    case "client":
+      return "client";
+    case "member":
+      return "client";
+    default:
+      return "client";
+  }
 }
 
 function getRoleHomeRoute(role: PrimaryRole): string {
@@ -48,16 +69,10 @@ function getRoleHomeRoute(role: PrimaryRole): string {
       return "/super-admin";
     case "admin":
       return "/dashboard";
-    case "sales_agent":
-      return "/crm";
+    case "analyst_marketing":
+      return "/analytics";
     case "support_agent":
       return "/tickets";
-    case "hr_agent":
-      return "/hr";
-    case "agent":
-      return "/agent/dashboard";
-    case "employee":
-      return "/attendance";
     case "client":
       return "/client/dashboard";
     default:
@@ -76,9 +91,109 @@ function getAccessToken(request: NextRequest): string | null {
   return null;
 }
 
-export async function proxy(request: NextRequest) {
-  const { pathname } = request.nextUrl;
+function routeClassifiers(pathname: string) {
+  const isAuthPage =
+    pathname.startsWith("/login") ||
+    pathname.startsWith("/register") ||
+    pathname.startsWith("/sign-in") ||
+    pathname.startsWith("/sign-up") ||
+    pathname.startsWith("/auth/callback");
+  const isLogoutPage = pathname === "/logout";
 
+  const isSuperAdminRoute = pathname.startsWith("/super-admin");
+  const isClientRoute = pathname.startsWith("/client");
+  const isSupportRoute = pathname.startsWith("/tickets");
+  const isAdminDashboardRoute =
+    pathname.startsWith("/dashboard") ||
+    pathname.startsWith("/analytics") ||
+    pathname.startsWith("/projects") ||
+    pathname.startsWith("/clients") ||
+    pathname.startsWith("/billing") ||
+    pathname.startsWith("/finance") ||
+    pathname.startsWith("/automation") ||
+    pathname.startsWith("/ai") ||
+    pathname.startsWith("/erp") ||
+    pathname.startsWith("/settings");
+
+  const isProtected =
+    isSuperAdminRoute ||
+    isClientRoute ||
+    isSupportRoute ||
+    isAdminDashboardRoute;
+
+  return { isAuthPage, isLogoutPage, isProtected, isSuperAdminRoute, isClientRoute, isSupportRoute };
+}
+
+/** Applies role-based routing for an authenticated session (Clerk or legacy). */
+function applyRoleRouting(
+  request: NextRequest,
+  primaryRole: PrimaryRole,
+  pathname: string,
+): NextResponse {
+  const r = routeClassifiers(pathname);
+  const homeRoute = getRoleHomeRoute(primaryRole);
+
+  if (r.isAuthPage && !pathname.startsWith("/auth/callback")) {
+    return NextResponse.redirect(new URL(homeRoute, request.url));
+  }
+
+  if (pathname === "/") {
+    return NextResponse.redirect(new URL(homeRoute, request.url));
+  }
+
+  if (primaryRole === "super_admin" || primaryRole === "admin") {
+    if (primaryRole === "admin" && r.isSuperAdminRoute) {
+      return NextResponse.redirect(new URL(homeRoute, request.url));
+    }
+    return NextResponse.next();
+  }
+
+  if (primaryRole === "client") {
+    if (!r.isClientRoute) {
+      return NextResponse.redirect(new URL("/client/dashboard", request.url));
+    }
+    return NextResponse.next();
+  }
+
+  if (primaryRole === "support_agent") {
+    if (!r.isSupportRoute) {
+      return NextResponse.redirect(new URL("/tickets", request.url));
+    }
+    return NextResponse.next();
+  }
+
+  return NextResponse.next();
+}
+
+async function handleRequest(auth: { userId: string | null; orgRole?: string | null }, request: NextRequest) {
+  const { pathname } = request.nextUrl;
+  const r = routeClassifiers(pathname);
+
+  if (r.isLogoutPage) {
+    const response = NextResponse.redirect(new URL("/login", request.url));
+    response.cookies.delete("access_token");
+    response.cookies.delete("refresh_token");
+    return response;
+  }
+
+  // --- Clerk session path ---
+  // orgRole is only present once the user has selected an organization;
+  // users without an active org fall through to the legacy checks and end
+  // up on /login, where Clerk's SignIn handles organization selection.
+  if (auth.userId) {
+    const primaryRole = clerkOrgRoleToPrimary(auth.orgRole);
+    if (primaryRole) {
+      return applyRoleRouting(request, primaryRole, pathname);
+    }
+    if (r.isProtected) {
+      const loginUrl = new URL("/login", request.url);
+      loginUrl.searchParams.set("callbackUrl", pathname);
+      return NextResponse.redirect(loginUrl);
+    }
+    return NextResponse.next();
+  }
+
+  // --- Legacy JWT cookie path (pre-Clerk sessions) ---
   const accessToken = getAccessToken(request);
   let token: string | null = null;
   let tokenExpired = false;
@@ -94,54 +209,7 @@ export async function proxy(request: NextRequest) {
     }
   }
 
-  const isAuthPage =
-    pathname.startsWith("/login") ||
-    pathname.startsWith("/register") ||
-    pathname.startsWith("/auth/callback");
-  const isLogoutPage = pathname === "/logout";
-
-  if (isLogoutPage) {
-    const response = NextResponse.redirect(new URL("/login", request.url));
-    response.cookies.delete("access_token");
-    response.cookies.delete("refresh_token");
-    return response;
-  }
-
-  const isSuperAdminRoute = pathname.startsWith("/super-admin");
-  const isClientRoute = pathname.startsWith("/client");
-  const isAgentRoute = pathname.startsWith("/agent");
-  const isEmployeeRoute =
-    pathname.startsWith("/employee") ||
-    pathname.startsWith("/attendance") ||
-    pathname.startsWith("/leave") ||
-    pathname.startsWith("/payslips");
-  const isSalesRoute = pathname.startsWith("/crm") || pathname.startsWith("/leads-inbox");
-  const isSupportRoute = pathname.startsWith("/tickets");
-  const isHrRoute = pathname.startsWith("/hr") || pathname.startsWith("/payroll");
-  const isAdminDashboardRoute =
-    pathname.startsWith("/dashboard") ||
-    pathname.startsWith("/analytics") ||
-    pathname.startsWith("/projects") ||
-    pathname.startsWith("/clients") ||
-    pathname.startsWith("/billing") ||
-    pathname.startsWith("/finance") ||
-    pathname.startsWith("/automation") ||
-    pathname.startsWith("/ai") ||
-    pathname.startsWith("/developer") ||
-    pathname.startsWith("/erp") ||
-    pathname.startsWith("/settings");
-
-  const isProtected =
-    isSuperAdminRoute ||
-    isClientRoute ||
-    isAgentRoute ||
-    isEmployeeRoute ||
-    isSalesRoute ||
-    isSupportRoute ||
-    isHrRoute ||
-    isAdminDashboardRoute;
-
-  if (!token && isProtected) {
+  if (!token && r.isProtected) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("callbackUrl", pathname);
     return NextResponse.redirect(loginUrl);
@@ -151,78 +219,23 @@ export async function proxy(request: NextRequest) {
     const payload = decodeJwtPayload(token);
     const roles: string[] = payload?.roles || [];
     const primaryRole = getUserPrimaryRole(roles);
-    const homeRoute = getRoleHomeRoute(primaryRole);
+    return applyRoleRouting(request, primaryRole, pathname);
+  }
 
-    if (isAuthPage && !pathname.startsWith("/auth/callback")) {
-      return NextResponse.redirect(new URL(homeRoute, request.url));
-    }
-
-    if (pathname === "/") {
-      return NextResponse.redirect(new URL(homeRoute, request.url));
-    }
-
-    if (primaryRole === "super_admin") {
-      return NextResponse.next();
-    }
-
-    if (isSuperAdminRoute) {
-      return NextResponse.redirect(new URL(homeRoute, request.url));
-    }
-
-    if (primaryRole === "admin") {
-      return NextResponse.next();
-    }
-
-    if (primaryRole === "client") {
-      if (!isClientRoute) {
-        return NextResponse.redirect(new URL("/client/dashboard", request.url));
-      }
-      return NextResponse.next();
-    }
-
-    if (primaryRole === "employee") {
-      if (!isEmployeeRoute) {
-        return NextResponse.redirect(new URL("/attendance", request.url));
-      }
-      return NextResponse.next();
-    }
-
-    if (primaryRole === "sales_agent") {
-      if (!isSalesRoute && !isAgentRoute) {
-        return NextResponse.redirect(new URL("/crm", request.url));
-      }
-      return NextResponse.next();
-    }
-
-    if (primaryRole === "support_agent") {
-      if (!isSupportRoute && !isAgentRoute) {
-        return NextResponse.redirect(new URL("/tickets", request.url));
-      }
-      return NextResponse.next();
-    }
-
-    if (primaryRole === "hr_agent") {
-      if (!isHrRoute && !isAgentRoute) {
-        return NextResponse.redirect(new URL("/hr", request.url));
-      }
-      return NextResponse.next();
-    }
-
-    if (primaryRole === "agent") {
-      if (!isAgentRoute && !isSupportRoute && !isSalesRoute) {
-        return NextResponse.redirect(new URL("/agent/dashboard", request.url));
-      }
-      return NextResponse.next();
-    }
-  } else {
-    // Unauthenticated user at root / -> redirect to /login
-    if (pathname === "/") {
-      return NextResponse.redirect(new URL("/login", request.url));
-    }
+  if (pathname === "/") {
+    return NextResponse.redirect(new URL("/login", request.url));
   }
 
   return NextResponse.next();
 }
+
+export default clerkMiddleware(async (auth, request) => {
+  const session = await auth();
+  return handleRequest(
+    { userId: session.userId, orgRole: session.orgRole },
+    request,
+  );
+});
 
 export const config = {
   matcher: [

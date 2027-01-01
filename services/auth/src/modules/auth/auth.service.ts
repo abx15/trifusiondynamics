@@ -652,4 +652,125 @@ export class AuthService {
       },
     };
   }
+
+  /**
+   * Provision (or link) a local user from a Clerk `user.created` webhook.
+   *
+   * Idempotent: existing clerkUserId / external_id / email matches are linked
+   * instead of duplicated. Brand-new Clerk sign-ups become pending `client`
+   * accounts in the default organization, mirroring the legacy /auth/register
+   * flow — an admin activates them before they can sign in.
+   */
+  async provisionClerkUser(data: {
+    id: string;
+    email_addresses?: Array<{ email_address?: string }>;
+    first_name?: string | null;
+    last_name?: string | null;
+    external_id?: string | null;
+  }): Promise<{ action: string; userId?: string }> {
+    const clerkUserId = data.id;
+    const email = data.email_addresses?.[0]?.email_address?.toLowerCase().trim();
+    if (!clerkUserId || !email) {
+      return { action: 'skipped:missing-fields' };
+    }
+
+    const name = [data.first_name, data.last_name]
+      .filter(Boolean)
+      .join(' ')
+      .trim();
+
+    // 1. Already linked?
+    const byClerkId = await this.prisma.user.findUnique({
+      where: { clerkUserId },
+    });
+    if (byClerkId) return { action: 'already-linked', userId: byClerkId.id };
+
+    // 2. Migrated user — external_id is the DB user id.
+    if (data.external_id) {
+      const byExternalId = await this.prisma.user.findUnique({
+        where: { id: data.external_id },
+      });
+      if (byExternalId) {
+        await this.prisma.user.update({
+          where: { id: byExternalId.id },
+          data: { clerkUserId },
+        });
+        return { action: 'linked-by-external-id', userId: byExternalId.id };
+      }
+    }
+
+    // 3. Existing account with the same email — link it.
+    const byEmail = await this.prisma.user.findUnique({ where: { email } });
+    if (byEmail) {
+      await this.prisma.user.update({
+        where: { id: byEmail.id },
+        data: { clerkUserId },
+      });
+      return { action: 'linked-by-email', userId: byEmail.id };
+    }
+
+    // 4. New sign-up — create a pending client account (mirrors register()).
+    const configuredOrganizationId =
+      process.env.DEFAULT_ORGANIZATION_ID?.trim();
+    const organization = configuredOrganizationId
+      ? await this.prisma.organization.findUnique({
+          where: { id: configuredOrganizationId },
+        })
+      : await this.prisma.organization.findUnique({
+          where: { slug: 'tfx-ai-demo-org' },
+        });
+
+    if (!organization?.isActive) {
+      throw new HttpException(
+        'Client registration is temporarily unavailable',
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
+
+    const clientRole = await this.prisma.role.findUnique({
+      where: { name: 'client' },
+    });
+    if (!clientRole) {
+      throw new HttpException(
+        'Client access role is not configured',
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
+
+    // Password auth is handled by Clerk — store an unusable random hash so the
+    // legacy bcrypt path can never authenticate this account.
+    const unusablePassword = await bcrypt.hash(
+      `clerk-managed-${clerkUserId}-${Date.now()}`,
+      12,
+    );
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      const client = await tx.client.create({
+        data: {
+          name: name || email,
+          email,
+          organizationId: organization.id,
+          status: 'ACTIVE',
+        },
+      });
+
+      const user = await tx.user.create({
+        data: {
+          email,
+          name: name || email,
+          password: unusablePassword,
+          organizationId: organization.id,
+          linkedClientId: client.id,
+          clerkUserId,
+          isActive: false, // Admin activates after registration review.
+          mustChangePassword: false,
+          roles: { create: { roleId: clientRole.id } },
+        },
+      });
+
+      return { user, client };
+    });
+
+    return { action: 'created-pending-client', userId: result.user.id };
+  }
 }

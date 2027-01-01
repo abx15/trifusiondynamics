@@ -321,6 +321,24 @@ export class TicketsService {
    * employee -> own requests + active assignments, staff -> everything in the
    * org). Pagination is always bounded.
    */
+  /** Active employees eligible for ticket assignment, scoped to the actor's org. */
+  async listAssignees(actor: ActorContext) {
+    return this.prisma.employee.findMany({
+      where: {
+        status: 'ACTIVE',
+        ...(actor.isSuperAdmin ? {} : { organizationId: actor.organizationId }),
+      },
+      select: {
+        id: true,
+        employeeCode: true,
+        designation: true,
+        user: { select: { id: true, name: true, email: true } },
+      },
+      orderBy: { employeeCode: 'asc' },
+      take: 500,
+    });
+  }
+
   async list(
     query: TicketQueryDto,
     actor: ActorContext,

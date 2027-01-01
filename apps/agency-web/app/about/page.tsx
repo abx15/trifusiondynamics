@@ -78,7 +78,7 @@ export default async function AboutPage() {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-12">
             <h2 className="text-3xl sm:text-4xl font-display font-bold text-white mb-4">Software That Solves Real Business Problems</h2>
-            <p className="text-slate-400 max-w-2xl mx-auto">We don't build software just to add features. We focus on understanding the problem, designing the right architecture, and delivering software that can evolve as the business grows.</p>
+            <p className="text-slate-400 max-w-2xl mx-auto">We don&rsquo;t build software just to add features. We focus on understanding the problem, designing the right architecture, and delivering software that can evolve as the business grows.</p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -442,8 +442,8 @@ export default async function AboutPage() {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-12">
             <h2 className="text-3xl sm:text-4xl font-display font-bold text-white mb-4">Have a Product or Business Problem?</h2>
-            <p className="text-slate-400 max-w-2xl mx-auto mb-4">Tell us what you're trying to build, improve, or automate.</p>
-            <p className="text-slate-400 max-w-2xl mx-auto">We'll help you understand the technical possibilities and identify a practical path from idea to production.</p>
+            <p className="text-slate-400 max-w-2xl mx-auto mb-4">Tell us what you&rsquo;re trying to build, improve, or automate.</p>
+            <p className="text-slate-400 max-w-2xl mx-auto">We&rsquo;ll help you understand the technical possibilities and identify a practical path from idea to production.</p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl mx-auto mb-10">

@@ -3,14 +3,32 @@ import {
   CanActivate,
   ExecutionContext,
   UnauthorizedException,
+  Optional,
 } from '@nestjs/common';
 import * as jwt from 'jsonwebtoken';
 import { JwtPayload } from '@agency-os/types';
+import { AuthTokenService } from '../auth/auth-token.service';
 import { isAccessTokenBlocked } from '../../modules/auth/access-token-blocklist';
 import { redisService } from '../../modules/database/redis.service';
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
+  constructor(
+    @Optional() private readonly authTokens?: AuthTokenService,
+  ) {}
+
+  /** Legacy JWT verification — used when AuthTokenService is unavailable (e.g. tests). */
+  private async verifyLegacyToken(token: string): Promise<JwtPayload | null> {
+    const secret = process.env.JWT_ACCESS_SECRET;
+    if (!secret) return null;
+    try {
+      if (await isAccessTokenBlocked(token, redisService)) return null;
+      return jwt.verify(token, secret) as JwtPayload;
+    } catch {
+      return null;
+    }
+  }
+
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest();
 
@@ -32,23 +50,17 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException('Authentication token required');
     }
 
-    try {
-      const secret = process.env.JWT_ACCESS_SECRET;
-      if (!secret) {
-        throw new UnauthorizedException(
-          'Server misconfigured: JWT_ACCESS_SECRET not set',
-        );
-      }
-      if (await isAccessTokenBlocked(token, redisService)) {
-        throw new UnauthorizedException('Session has been logged out');
-      }
-      const decoded = jwt.verify(token, secret) as JwtPayload;
-      request.user = decoded;
-      return true;
-    } catch (err) {
+    const payload = this.authTokens
+      ? await this.authTokens.resolveToken(token)
+      : await this.verifyLegacyToken(token);
+
+    if (!payload) {
       throw new UnauthorizedException(
         'Invalid or expired authentication token',
       );
     }
+
+    request.user = payload as JwtPayload;
+    return true;
   }
 }

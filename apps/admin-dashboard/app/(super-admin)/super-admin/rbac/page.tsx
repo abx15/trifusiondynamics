@@ -43,11 +43,7 @@ interface UserRecord {
 const AVAILABLE_ROLES = [
   { name: "superadmin", label: "Super Admin" },
   { name: "admin", label: "Admin" },
-  { name: "sales_agent", label: "Sales Agent" },
   { name: "support_agent", label: "Support Agent" },
-  { name: "hr_agent", label: "HR Agent" },
-  { name: "agent", label: "General Agent" },
-  { name: "employee", label: "Employee" },
   { name: "client", label: "Client" },
 ];
 

@@ -7,6 +7,9 @@ beautifulsoup4
 asyncpg
 anthropic
 openai
-google-generativeai
+google-genai
 python-multipart
 sentry-sdk
+motor
+pinecone
+pypdf

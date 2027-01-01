@@ -21,7 +21,7 @@ import { ZodValidationPipe } from './validation/zod-validation.pipe';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import dns from 'dns';
-import { json, urlencoded, Request, Response, NextFunction } from 'express';
+import { json, urlencoded, raw, Request, Response, NextFunction } from 'express';
 import { randomUUID } from 'crypto';
 import { apiReference } from '@scalar/express-api-reference';
 import redoc from 'redoc-express';
@@ -85,6 +85,13 @@ async function bootstrap() {
     res.setHeader('X-Request-ID', requestId);
     next();
   });
+
+  // Clerk webhook needs the raw body for signature verification — mount a
+  // raw parser for that route before the JSON parser consumes it.
+  app.use(
+    '/api/webhooks/clerk',
+    raw({ type: 'application/json', limit: '1mb' }),
+  );
 
   // Parse JSON / URL-encoded bodies with an explicit size limit to mitigate
   // large-payload abuse. (Nest's default body parser is disabled above.)

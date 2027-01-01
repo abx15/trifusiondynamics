@@ -6,39 +6,22 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
-  Target,
   Users2,
   Briefcase,
-  CreditCard,
-  HeartHandshake,
   HelpCircle,
   FileText,
   Globe,
   BarChart3,
   Cpu,
-  GitBranch,
   Settings,
   ChevronLeft,
   ChevronRight,
   ShieldCheck,
   UserCheck,
-  TrendingUp,
-  Layers,
   Inbox,
-  Receipt,
   ClipboardList,
-  RefreshCw,
-  DollarSign,
-  Quote,
-  Clock,
-  Calendar,
-  Wallet,
-  Code,
-  Terminal,
-  Activity,
+  BookOpen,
 } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
-import { apiClient } from "@/lib/api-client";
 import { useAuth } from "@/hooks/useAuth";
 
 interface SidebarProps {
@@ -61,6 +44,7 @@ interface SidebarItem {
   icon: React.ComponentType<any>;
   active: boolean;
   disabled: boolean;
+  badge?: number | string;
   subitems?: SidebarSubItem[];
 }
 
@@ -71,30 +55,11 @@ interface MenuGroup {
 
 export function Sidebar({ collapsed = false, setCollapsed, onItemClick }: SidebarProps) {
   const pathname = usePathname();
-  const { user, isAdmin, isEmployee, hasPermission } = useAuth();
-
-  // Role checks
-  const isAgent = user?.roles?.some((r) => r === "agent") || false;
-  const isHrAgent = user?.roles?.some((r) => r === "hr_agent") || false;
-  const isSalesAgent = user?.roles?.some((r) => r === "sales_agent") || false;
-  const isSupportAgent = user?.roles?.some((r) => r === "support_agent") || false;
-  const isOrgAdmin = user?.roles?.some((r) => r.toLowerCase() === "admin") || false;
-
-  const { data: inboxData } = useQuery({
-    queryKey: ["leads-inbox-count"],
-    queryFn: async () => {
-      const { data } = await apiClient.get("/crm/contact-submissions?status=NEW");
-      return data as { data: Array<{ status?: string }>; total: number };
-    },
-    staleTime: 30_000,
-    enabled: isOrgAdmin,
-  });
-
-  const unpromotedCount = (inboxData?.data ?? []).filter((s) => s.status === "NEW").length;
+  const { user, isAdmin, hasPermission } = useAuth();
 
   const menuGroups: MenuGroup[] = [];
 
-  // 1. Overview Section - for Admin, Agent, and those with analytics:read
+  // 1. Overview Section - for Admin and those with analytics:read
   const overviewItems: SidebarItem[] = [];
 
   if (isAdmin) {
@@ -109,20 +74,7 @@ export function Sidebar({ collapsed = false, setCollapsed, onItemClick }: Sideba
     );
   }
 
-  // Agent Dashboard - shows org-wide overview
-  if (isAgent) {
-    overviewItems.push(
-      {
-        label: "Agent Dashboard",
-        href: "/agent/dashboard",
-        icon: LayoutDashboard,
-        active: pathname === "/agent/dashboard",
-        disabled: false,
-      }
-    );
-  }
-
-  if (isAdmin || isAgent || hasPermission("analytics:read")) {
+  if (isAdmin || hasPermission("analytics:read")) {
     overviewItems.push({
       label: "Analytics",
       href: "/analytics",
@@ -149,18 +101,6 @@ export function Sidebar({ collapsed = false, setCollapsed, onItemClick }: Sideba
       icon: Users2,
       active: pathname.startsWith("/clients"),
       disabled: false,
-    });
-  }
-
-  // Website enquiries are an Admin-owned workflow, not a CRM pipeline.
-  if (isOrgAdmin) {
-    operationsItems.push({
-      label: "Contact Submissions",
-      href: "/leads-inbox",
-      icon: Inbox,
-      active: pathname.startsWith("/leads-inbox"),
-      disabled: false,
-      badge: unpromotedCount > 0 ? unpromotedCount : undefined,
     });
   }
 
@@ -197,30 +137,11 @@ export function Sidebar({ collapsed = false, setCollapsed, onItemClick }: Sideba
         { label: "Email Writer", href: "/ai/email-writer", icon: Inbox, active: pathname === "/ai/email-writer" },
         { label: "Meeting Summary", href: "/ai/meeting-summary", icon: ClipboardList, active: pathname === "/ai/meeting-summary" },
         { label: "AI Assistant", href: "/ai/assistant", icon: HelpCircle, active: pathname === "/ai/assistant" },
+        { label: "Knowledge Base", href: "/ai/knowledge", icon: BookOpen, active: pathname === "/ai/knowledge" },
+        { label: "Usage & Providers", href: "/ai/usage", icon: BarChart3, active: pathname === "/ai/usage" },
       ],
     });
   }
-
-  if (isAdmin || hasPermission("developer:read")) {
-    technicalItems.push({
-      label: "Developer Portal",
-      href: "/developer/api-keys",
-      icon: Code,
-      active: pathname.startsWith("/developer"),
-      disabled: false,
-      subitems: [
-        { label: "API Keys", href: "/developer/api-keys", icon: ShieldCheck, active: pathname === "/developer/api-keys" },
-        { label: "Webhooks", href: "/developer/webhooks", icon: Globe, active: pathname === "/developer/webhooks" },
-        { label: "API Logs", href: "/developer/logs", icon: Terminal, active: pathname === "/developer/logs" },
-      ],
-    });
-  }
-
-  // Fallback KeyIcon since Lucide has Key or ShieldCheck. Let's use ShieldCheck if we don't import Key, but wait, Lucide has "Key" or we can use ShieldCheck/Settings.
-  // Wait, let's just use Settings or CreditCard or similar, or let's use Activity/ShieldCheck. Let's use ShieldCheck for API Keys subitem since it's already imported.
-  // Wait! Let's check if "Key" is a valid Lucide icon. Lucide has "Key" icon, but let's use ShieldCheck to be safe, or just use key icon in list of imports.
-  // Actually, we can use ShieldCheck which is already imported! Let's check imports. Yes, ShieldCheck is imported.
-  // Let's modify the subitem: { label: "API Keys", href: "/developer/api-keys", icon: ShieldCheck, active: pathname === "/developer/api-keys" }
 
   if (technicalItems.length > 0) {
     menuGroups.push({

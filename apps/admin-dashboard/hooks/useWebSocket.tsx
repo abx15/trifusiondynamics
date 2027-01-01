@@ -87,13 +87,14 @@ function getWsUrl(): string {
 // ─── Provider ─────────────────────────────────────────────────────────────────
 
 export function WebSocketProvider({ children }: { children: React.ReactNode }) {
-  const { accessToken, isAuthenticated } = useAuthStore();
+  const { accessToken, isAuthenticated, clerkGetToken } = useAuthStore();
   const queryClient = useQueryClient();
 
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const reconnectAttemptRef = useRef(0);
+  const connectRef = useRef<() => void>(() => {});
   const handlersRef = useRef<Map<WsEventType, Set<WsEventHandler<any>>>>(new Map());
 
   const [connected, setConnected] = useState(false);
@@ -143,7 +144,7 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
 
   // ── Connect ───────────────────────────────────────────────────────────────
   const connect = useCallback(() => {
-    if (!isAuthenticated || !accessToken) return;
+    if (!isAuthenticated || (!accessToken && !clerkGetToken)) return;
     if (wsRef.current?.readyState === WebSocket.OPEN) return;
     if (wsRef.current?.readyState === WebSocket.CONNECTING) return;
 
@@ -155,8 +156,22 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
     wsRef.current = ws;
 
     ws.onopen = () => {
-      // Authenticate immediately after connecting
-      ws.send(JSON.stringify({ type: "auth", token: accessToken }));
+      // Authenticate immediately after connecting — Clerk sessions mint a
+      // fresh short-lived token; legacy sessions reuse the stored JWT.
+      const sendAuth = async () => {
+        let token = accessToken;
+        if (!token && clerkGetToken) {
+          try {
+            token = await clerkGetToken();
+          } catch {
+            token = null;
+          }
+        }
+        if (token && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: "auth", token }));
+        }
+      };
+      void sendAuth();
     };
 
     ws.onmessage = (event) => {
@@ -202,9 +217,13 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
         WS_RECONNECT_BASE_MS * Math.pow(2, attempt),
         WS_RECONNECT_MAX_MS,
       );
-      reconnectTimerRef.current = setTimeout(connect, delay);
+      reconnectTimerRef.current = setTimeout(() => connectRef.current(), delay);
     };
-  }, [isAuthenticated, accessToken, dispatch]);
+  }, [isAuthenticated, accessToken, clerkGetToken, dispatch]);
+
+  useEffect(() => {
+    connectRef.current = connect;
+  }, [connect]);
 
   // ── Ping loop ─────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -222,7 +241,7 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
 
   // ── Connect on auth ───────────────────────────────────────────────────────
   useEffect(() => {
-    if (isAuthenticated && accessToken) {
+    if (isAuthenticated && (accessToken || clerkGetToken)) {
       connect();
     } else {
       // Disconnect on logout
@@ -236,7 +255,7 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
       wsRef.current?.close(1000);
       if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
     };
-  }, [isAuthenticated, accessToken, connect]);
+  }, [isAuthenticated, accessToken, clerkGetToken, connect]);
 
   // ── Public API ────────────────────────────────────────────────────────────
   const subscribe = useCallback((ticketId: string) => {

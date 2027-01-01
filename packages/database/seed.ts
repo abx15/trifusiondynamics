@@ -74,11 +74,8 @@ async function main() {
     { name: 'superadmin', description: 'Super Administrator with ultimate authority' },
     { name: 'super_admin', description: 'Super Administrator with ultimate authority' },
     { name: 'admin', description: 'Administrator with full access' },
-    { name: 'agent', description: 'Worker / Support Agent' },
-    { name: 'sales_agent', description: 'Sales & Partnerships Agent' },
     { name: 'support_agent', description: 'Support Team Agent' },
-    { name: 'hr_agent', description: 'HR & Careers Agent' },
-    { name: 'employee', description: 'Staff member' },
+    { name: 'analyst_marketing', description: 'Analyst & Marketing — analytics, CRM insights, AI tools' },
     { name: 'client', description: 'External client portal user' },
   ];
 
@@ -170,6 +167,7 @@ async function main() {
     'contact-submissions:read', 'contact-submissions:write',
     'billing:read', 'billing:write',
     'hr:read',  // Can VIEW employees, attendance, leaves (not write)
+    'hr:write', // UsersController gates user/org management on hr:write (legacy name; HR module removed)
     'projects:read', 'projects:write',
     'clients:read', 'clients:write',
     'helpdesk:read', 'helpdesk:write',
@@ -184,7 +182,6 @@ async function main() {
     'documents:read', 'documents:write',
     'ai:read', 'ai:write',
     'analytics:read', 'automation:read', 'automation:write',
-    'developer:read',
   ];
   for (const action of adminPermissions) {
     await safeRun(`Assign ${action} to admin`, () =>
@@ -200,18 +197,6 @@ async function main() {
           roleId: dbRoles.admin.id,
           permissionId: dbPermissions[action].id,
         },
-      })
-    );
-  }
-
-  // Assign department agent permissions
-  const salesPermissions = ['crm:read', 'crm:write', 'clients:read', 'clients:write'];
-  for (const action of salesPermissions) {
-    await safeRun(`Assign ${action} to sales_agent`, () =>
-      prisma.rolePermission.upsert({
-        where: { roleId_permissionId: { roleId: dbRoles.sales_agent.id, permissionId: dbPermissions[action].id } },
-        update: {},
-        create: { roleId: dbRoles.sales_agent.id, permissionId: dbPermissions[action].id },
       })
     );
   }
@@ -233,58 +218,21 @@ async function main() {
     );
   }
 
-  const hrPermissions = [
-    'hr:read', 'hr:write', 'payroll:read',
-    'helpdesk:read', 'helpdesk:write',
-    'helpdesk:assign', 'helpdesk:comment_internal',
-    'helpdesk:submit_resolution', 'helpdesk:verify_resolution',
-    'helpdesk:reopen', 'helpdesk:close', 'helpdesk:escalate',
-  ];
-  for (const action of hrPermissions) {
-    await safeRun(`Assign ${action} to hr_agent`, () =>
-      prisma.rolePermission.upsert({
-        where: { roleId_permissionId: { roleId: dbRoles.hr_agent.id, permissionId: dbPermissions[action].id } },
-        update: {},
-        create: { roleId: dbRoles.hr_agent.id, permissionId: dbPermissions[action].id },
-      })
-    );
-  }
-
-  // `agent` coordinates tickets end to end and has org-wide overview dashboard.
-  // Can see all tickets, projects, clients, team status across the org.
-  const agentPermissions = [
-    'helpdesk:read', 'helpdesk:write', 'helpdesk:assign',
-    'helpdesk:comment_internal', 'helpdesk:submit_resolution',
-    'helpdesk:verify_resolution', 'helpdesk:reopen', 'helpdesk:close',
-    'helpdesk:escalate', 'helpdesk:manage_sla', 'helpdesk:manage_routing',
-    'helpdesk:read_audit',
-    'projects:read', 'projects:write',
-    'clients:read', 'clients:write',
+  // Analyst & Marketing: read-mostly access to insights, CRM and AI tooling.
+  const analystPermissions = [
+    'analytics:read', 'automation:read',
     'crm:read', 'crm:write',
-    'analytics:read',
+    'projects:read', 'clients:read',
     'documents:read', 'documents:write',
+    'ai:read', 'ai:write',
+    'contact-submissions:read',
   ];
-  for (const action of agentPermissions) {
-    await safeRun(`Assign ${action} to agent`, () =>
+  for (const action of analystPermissions) {
+    await safeRun(`Assign ${action} to analyst_marketing`, () =>
       prisma.rolePermission.upsert({
-        where: { roleId_permissionId: { roleId: dbRoles.agent.id, permissionId: dbPermissions[action].id } },
+        where: { roleId_permissionId: { roleId: dbRoles.analyst_marketing.id, permissionId: dbPermissions[action].id } },
         update: {},
-        create: { roleId: dbRoles.agent.id, permissionId: dbPermissions[action].id },
-      })
-    );
-  }
-
-  // Employees may read/act on their own assignments only — that scope is
-  // enforced in the ticket authorization service, not by the permission string.
-  const employeePermissions = [
-    'helpdesk:read', 'helpdesk:write', 'helpdesk:submit_resolution',
-  ];
-  for (const action of employeePermissions) {
-    await safeRun(`Assign ${action} to employee`, () =>
-      prisma.rolePermission.upsert({
-        where: { roleId_permissionId: { roleId: dbRoles.employee.id, permissionId: dbPermissions[action].id } },
-        update: {},
-        create: { roleId: dbRoles.employee.id, permissionId: dbPermissions[action].id },
+        create: { roleId: dbRoles.analyst_marketing.id, permissionId: dbPermissions[action].id },
       })
     );
   }
@@ -368,43 +316,6 @@ async function main() {
     throw new Error('DEFAULT_TEMP_PASSWORD environment variable must be set');
   }
 
-  // Account 2: Sales & Partnerships
-  const salesPass = defaultTempPassword;
-  const salesPassHash = await bcrypt.hash(salesPass, 12);
-  const salesUser = await safeRun('Upsert Sales Account', () =>
-    prisma.user.upsert({
-      where: { email: 'sales.trifusion@gmail.com' },
-      update: {
-        // Only update if user is inactive - preserve password and other data if user exists
-        isActive: true,
-        organizationId: org.id,
-      },
-      create: {
-        email: 'sales.trifusion@gmail.com',
-        password: salesPassHash,
-        name: 'Sales & Partnerships',
-        isActive: true,
-        mustChangePassword: false,
-        organizationId: org.id,
-      },
-    })
-  );
-  await safeRun('Assign agent & sales_agent roles to Sales', () =>
-    prisma.userRole.upsert({
-      where: { userId_roleId: { userId: salesUser.id, roleId: dbRoles.sales_agent.id } },
-      update: {},
-      create: { userId: salesUser.id, roleId: dbRoles.sales_agent.id },
-    })
-  );
-  await safeRun('Assign agent role to Sales', () =>
-    prisma.userRole.upsert({
-      where: { userId_roleId: { userId: salesUser.id, roleId: dbRoles.agent.id } },
-      update: {},
-      create: { userId: salesUser.id, roleId: dbRoles.agent.id },
-    })
-  );
-  console.log(`[SEED] Sales account (sales.trifusion@gmail.com) created. Password: [REDACTED]`);
-
   // Account 3: Support
   const supportPass = defaultTempPassword;
   const supportPassHash = await bcrypt.hash(supportPass, 12);
@@ -433,51 +344,7 @@ async function main() {
       create: { userId: supportUser.id, roleId: dbRoles.support_agent.id },
     })
   );
-  await safeRun('Assign agent role to Support', () =>
-    prisma.userRole.upsert({
-      where: { userId_roleId: { userId: supportUser.id, roleId: dbRoles.agent.id } },
-      update: {},
-      create: { userId: supportUser.id, roleId: dbRoles.agent.id },
-    })
-  );
   console.log(`[SEED] Support account (support.trifusion@gmail.com) created. Password: [REDACTED]`);
-
-  // Account 4: HR & Careers
-  const hrPass = defaultTempPassword;
-  const hrPassHash = await bcrypt.hash(hrPass, 12);
-  const hrUser = await safeRun('Upsert HR Account', () =>
-    prisma.user.upsert({
-      where: { email: 'hr.trifusion@gmail.com' },
-      update: {
-        // Only update if user is inactive - preserve password and other data if user exists
-        isActive: true,
-        organizationId: org.id,
-      },
-      create: {
-        email: 'hr.trifusion@gmail.com',
-        password: hrPassHash,
-        name: 'HR & Careers',
-        isActive: true,
-        mustChangePassword: false,
-        organizationId: org.id,
-      },
-    })
-  );
-  await safeRun('Assign hr_agent role to HR', () =>
-    prisma.userRole.upsert({
-      where: { userId_roleId: { userId: hrUser.id, roleId: dbRoles.hr_agent.id } },
-      update: {},
-      create: { userId: hrUser.id, roleId: dbRoles.hr_agent.id },
-    })
-  );
-  await safeRun('Assign agent role to HR', () =>
-    prisma.userRole.upsert({
-      where: { userId_roleId: { userId: hrUser.id, roleId: dbRoles.agent.id } },
-      update: {},
-      create: { userId: hrUser.id, roleId: dbRoles.agent.id },
-    })
-  );
-  console.log(`[SEED] HR account (hr.trifusion@gmail.com) created. Password: [REDACTED]`);
 
   // Remove the conflicting variable assignment
   // const user = tfxAdminUser;
@@ -504,43 +371,9 @@ async function main() {
   const user = tfxAdminUser;
   const hashedPassword = tfxAdminPassHash;
 
-  // 5c. Create Agent User
-  const agentPasswordHash = await bcrypt.hash(defaultTempPassword, 12);
-  const agentUser = await safeRun('Upsert Agent User', () =>
-    prisma.user.upsert({
-      where: { email: 'agent@trifusiondynamics.com' },
-      update: {
-        // Only update if user is inactive - preserve password and other data if user exists
-        isActive: true,
-        organizationId: org.id,
-      },
-      create: {
-        email: 'agent@trifusiondynamics.com',
-        password: agentPasswordHash,
-        name: 'Jane Agent',
-        isActive: true,
-        organizationId: org.id,
-      },
-    })
-  );
-  await safeRun('Assign Agent Role to Agent User', () => 
-    prisma.userRole.upsert({
-      where: {
-        userId_roleId: {
-          userId: agentUser.id,
-          roleId: dbRoles.agent.id,
-        },
-      },
-      update: {},
-      create: {
-        userId: agentUser.id,
-        roleId: dbRoles.agent.id,
-      },
-    })
-  );
-  console.log(`Agent User upserted: ${agentUser.email}`);
-
-  // 5c.2 Create Employee User (separate from agent)
+  // 5c.2 Staff user record — kept as the backing User for Employee/ticket
+  // fixtures below. Staff roles were removed; this account intentionally has
+  // no role assignment.
   const employeePasswordHash = await bcrypt.hash(defaultTempPassword, 12);
   const employeeUser = await safeRun('Upsert Employee User', () =>
     prisma.user.upsert({
@@ -559,20 +392,6 @@ async function main() {
         mustChangePassword: false,
         organizationId: org.id,
       },
-    })
-  );
-  await safeRun('Assign employee role to Employee User', () =>
-    prisma.userRole.upsert({
-      where: { userId_roleId: { userId: employeeUser.id, roleId: dbRoles.employee.id } },
-      update: {},
-      create: { userId: employeeUser.id, roleId: dbRoles.employee.id },
-    })
-  );
-  await safeRun('Assign agent role to Employee User', () =>
-    prisma.userRole.upsert({
-      where: { userId_roleId: { userId: employeeUser.id, roleId: dbRoles.agent.id } },
-      update: {},
-      create: { userId: employeeUser.id, roleId: dbRoles.agent.id },
     })
   );
   console.log(`Employee User upserted: ${employeeUser.email}`);
@@ -1549,11 +1368,21 @@ async function main() {
     })
   );
 
-  await safeRun('Assign Employee Role to Bob', () => 
-    prisma.userRole.upsert({
-      where: { userId_roleId: { userId: bobUser.id, roleId: dbRoles.employee.id } },
-      update: {},
-      create: { userId: bobUser.id, roleId: dbRoles.employee.id },
+  const janeUser = await safeRun('Upsert User: Jane Developer', () =>
+    prisma.user.upsert({
+      where: { email: 'jane.dev@trifusiondynamics.com' },
+      update: {
+        name: 'Jane Developer',
+        isActive: true,
+        organizationId: org.id,
+      },
+      create: {
+        email: 'jane.dev@trifusiondynamics.com',
+        password: hashedPassword,
+        name: 'Jane Developer',
+        isActive: true,
+        organizationId: org.id,
+      },
     })
   );
 
@@ -1576,14 +1405,6 @@ async function main() {
     })
   );
 
-  await safeRun('Assign Employee Role to Alice', () => 
-    prisma.userRole.upsert({
-      where: { userId_roleId: { userId: aliceUser.id, roleId: dbRoles.employee.id } },
-      update: {},
-      create: { userId: aliceUser.id, roleId: dbRoles.employee.id },
-    })
-  );
-
   const charlieUser = await safeRun('Upsert User: Charlie Intern', () =>
     prisma.user.upsert({
       where: { email: 'charlie.intern@trifusiondynamics.com' },
@@ -1600,14 +1421,6 @@ async function main() {
         isActive: true,
         organizationId: org.id,
       },
-    })
-  );
-
-  await safeRun('Assign Employee Role to Charlie', () => 
-    prisma.userRole.upsert({
-      where: { userId_roleId: { userId: charlieUser.id, roleId: dbRoles.employee.id } },
-      update: {},
-      create: { userId: charlieUser.id, roleId: dbRoles.employee.id },
     })
   );
 
@@ -1792,15 +1605,16 @@ async function main() {
   }
 
   // Exactly one catch-all rule per organization (partial unique index
-  // RoutingRule_one_default_per_org enforces this).
+  // RoutingRule_one_default_per_org enforces this). The real default is the
+  // "Catch-all Default" routing rule seeded below, so keep this one non-default.
   await safeRun('Upsert Routing Rule: Organization default', () =>
     prisma.routingRule.upsert({
       where: { organizationId_name: { organizationId: org.id, name: 'Organization default' } },
-      update: {},
+      update: { isDefault: false },
       create: {
         organizationId: org.id,
         name: 'Organization default',
-        isDefault: true,
+        isDefault: false,
         ruleOrder: -1000,
       },
     })
@@ -1810,9 +1624,9 @@ async function main() {
   const empJane = await safeRun('Upsert Employee: Jane', () =>
     prisma.employee.upsert({
       where: { employeeCode: 'TFX-EMP-001' },
-      update: {}, // Don't update existing employees to preserve custom data
+      update: { userId: janeUser.id }, // repair stale userId from older seeds
       create: {
-        userId: employeeUser.id,
+        userId: janeUser.id,
         employeeCode: 'TFX-EMP-001',
         departmentId: dbDepartments.ENGINEERING.id,
         departmentLegacy: 'Engineering',
@@ -2495,6 +2309,13 @@ async function main() {
         select: { id: true },
       });
       if (existing) return existing;
+      if (r.isDefault) {
+        // Partial unique index allows only one default rule per org.
+        await prisma.routingRule.updateMany({
+          where: { organizationId: org.id, isDefault: true },
+          data: { isDefault: false },
+        });
+      }
       const created = await prisma.routingRule.create({
         data: {
           organizationId: org.id,

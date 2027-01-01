@@ -41,11 +41,14 @@ export class AiService {
     }
   }
 
-  private getInternalHeaders() {
+  private getInternalHeaders(user?: { sub: string; orgId?: string; roles?: string[] }) {
     const headers: Record<string, string> = {};
     if (this.internalSecret) {
       headers['X-Internal-Secret'] = this.internalSecret;
     }
+    if (user?.sub) headers['X-User-Id'] = user.sub;
+    if (user?.orgId) headers['X-Org-Id'] = user.orgId;
+    if (user?.roles?.length) headers['X-User-Roles'] = user.roles.join(',');
     return headers;
   }
 
@@ -62,7 +65,7 @@ export class AiService {
           {
             requirements: dto.requirements,
           },
-          { headers: this.getInternalHeaders() },
+          { headers: this.getInternalHeaders({ sub: userId, orgId: organizationId }) },
         ),
       );
 
@@ -116,7 +119,7 @@ export class AiService {
           {
             websiteUrl: dto.websiteUrl,
           },
-          { headers: this.getInternalHeaders() },
+          { headers: this.getInternalHeaders({ sub: userId, orgId: organizationId }) },
         ),
       );
 
@@ -163,7 +166,7 @@ export class AiService {
             context: dto.context,
             tone: dto.tone || 'professional',
           },
-          { headers: this.getInternalHeaders() },
+          { headers: this.getInternalHeaders({ sub: userId, orgId: organizationId }) },
         ),
       );
 
@@ -200,7 +203,7 @@ export class AiService {
           {
             transcript: dto.transcript,
           },
-          { headers: this.getInternalHeaders() },
+          { headers: this.getInternalHeaders({ sub: userId, orgId: organizationId }) },
         ),
       );
 
@@ -224,7 +227,7 @@ export class AiService {
     }
   }
 
-  async chat(userId: string, dto: AiChatDto) {
+  async chat(user: { sub: string; roles?: string[]; orgId?: string }, dto: AiChatDto) {
     this.ensureConfigured();
     try {
       const response = await firstValueFrom(
@@ -233,8 +236,13 @@ export class AiService {
           {
             message: dto.message,
             conversationHistory: dto.conversationHistory || [],
+            conversationId: dto.conversationId,
+            userContext: {
+              role: user.roles?.[0],
+              orgId: user.orgId,
+            },
           },
-          { headers: this.getInternalHeaders() },
+          { headers: this.getInternalHeaders(user) },
         ),
       );
 

@@ -127,6 +127,6 @@ export class AiController {
     burst: 2,
   })
   async chat(@CurrentUser() user: JwtPayload, @Body() dto: AiChatDto) {
-    return this.aiService.chat(user.sub, dto);
+    return this.aiService.chat(user, dto);
   }
 }
