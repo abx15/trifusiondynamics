@@ -54,22 +54,6 @@ export class StubsController {
     return this.leadsService.createLead(body, user.orgId);
   }
 
-  @Post('crm/leads/from-submission/:submissionId')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @RequirePermissions('crm:write')
-  @AdaptiveThrottle({
-    limit: 50,
-    ttl: 60000,
-    category: 'write',
-    roleMultipliers: { admin: 2, super_admin: 5 },
-  })
-  promoteSubmissionToLead(
-    @Param('submissionId') submissionId: string,
-    @CurrentUser() user: JwtPayload,
-  ) {
-    return this.leadsService.promoteSubmissionToLead(submissionId, user.orgId);
-  }
-
   @Get('crm/contact-submissions')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @RequirePermissions('contact-submissions:read')
