@@ -180,12 +180,12 @@ export class AuthController {
     const { ip, userAgent } = this.getIpAndUserAgent(req);
     const authRes = await this.authService.register(dto);
 
-    this.setAuthCookies(res, authRes.accessToken, authRes.refreshToken);
-
+    // Public registrations are pending Admin activation; never set empty or
+    // unusable auth cookies for an inactive client account.
     return {
       user: authRes.user,
-      accessToken: authRes.accessToken,
-      refreshToken: authRes.refreshToken,
+      pendingApproval: !authRes.user.isActive,
+      message: 'Registration received. Your client account will be available after Admin approval.',
     };
   }
 
